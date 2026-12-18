@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# git-repo-switch — resolve an existing local repository's working tree and
+# print its path. Ported from Shmuelie.Git Set-Repository.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/git/git-common.sh"
+source "$_SHM_ROOT/lib/git/git-ports.sh"
+source "$_SHM_ROOT/lib/git/local-repository.sh"
+
+git_repo_switch "$@"

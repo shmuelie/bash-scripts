@@ -9,7 +9,7 @@ _shm_completion_commands() {
         copilot-plugin copilot-session copilot-session-maintenance dev-setup dev-tunnel \
         dotnet-sdk-install dotnet-tool format-duration git-branch-list \
         git-branch-remove git-branch-switch git-config-set git-repo-new \
-        git-repo-repair git-restore git-stale-branch git-stash-restore \
+        git-repo-repair git-repo-switch git-restore git-stale-branch git-stash-restore \
         git-stash-save git-status-segment git-status-summary git-sync \
         git-tag-list git-worktree-add git-worktree-current git-worktree-list \
         git-worktree-lock git-worktree-move git-worktree-new git-worktree-path \
@@ -56,6 +56,7 @@ _shm_completion_contract() {
         git-restore) _shm_options+=" $repo --include-index --source --confirm $preview" ;;
         git-repo-new) _shm_options+=" --root --org --name --branch --no-recurse-submodules --shallow $preview $verbose" ;;
         git-repo-repair) _shm_options+=" --root --org --name --json $preview $verbose" ;;
+        git-repo-switch) _shm_options+=" --org --root --branch --worktree --confirm $preview $verbose" ;;
         copilot-session)
             _shm_subcommands='list select resume rename remove'
             case "$_shm_operation" in
@@ -219,6 +220,9 @@ _shm_completion_value() {
         git-restore:--source) _shm_value=revision ;;
         git-branch-remove:--remote|git-stale-branch:--remote) _shm_value=remote ;;
         git-tag-list:--name) _shm_value=tag ;;
+        git-repo-switch:--org) _shm_value='repo-org' ;;
+        git-repo-switch:--branch) _shm_value='repo-branch' ;;
+        git-repo-switch:--worktree) _shm_value='repo-worktree' ;;
         git-*:--user|git-*:--reason|git-*:--expire|git-*:--jobs|git-*:--organization|git-*:--org|git-*:--name|git-*:--exclude|git-*:--github-account|git-*:--message|git-*:--branch|git-worktree-new:-u)
             _shm_value=text ;;
         copilot-session:--id|start-copilot:--resume-session|copilot-launch-plan:--resume-session)
@@ -280,6 +284,8 @@ _shm_completion_prepare() {
     _shm_cmd="${1##*/}"; _shm_cur="$2"; shift 2
     _shm_operation=''; _shm_position=0; _shm_ended=0; _shm_pending=''
     _shm_repo='.'; _shm_target_path=0; _shm_named_target=0; _shm_track=0; _shm_create=0
+    _shm_repo_root=''; _shm_repo_root_set=0; _shm_repo_org=''; _shm_repo_name=''
+    _shm_repo_has_branch=0; _shm_repo_has_worktree=0
     _shm_equal_prefix=''; _shm_path_prefix=''
     _shm_file_base='.'; _shm_session_filters=(); _shm_session_dir='.'
     _shm_completion_contract
@@ -306,6 +312,10 @@ _shm_completion_prepare() {
                             git-*:-C|git-*:--repository-path) _shm_repo="$value" ;;
                             git-worktree-switch:--path|git-worktree-remove:--path) _shm_named_target=1 ;;
                             git-*:--path) _shm_repo="$value" ;;
+                            git-repo-switch:--root) _shm_repo_root="$value"; _shm_repo_root_set=1 ;;
+                            git-repo-switch:--org) _shm_repo_org="$value" ;;
+                            git-repo-switch:--branch) _shm_repo_has_branch=1 ;;
+                            git-repo-switch:--worktree) _shm_repo_has_worktree=1 ;;
                             copilot-session:--id) ;; # Do not narrow discovery by the ID being completed.
                             copilot-session:--repository|copilot-session:--branch|copilot-session:--cwd|copilot-session:--summary|copilot-session:--updated-before|copilot-session:--older-than)
                                 _shm_session_filters+=("$arg" "$value") ;;
@@ -342,6 +352,9 @@ _shm_completion_prepare() {
                 *) _shm_pending=none; break ;;
             esac
         else
+            if [[ "$_shm_cmd" == git-repo-switch && "$_shm_position" == 0 ]]; then
+                _shm_repo_name="$arg"
+            fi
             _shm_position=$((_shm_position + 1))
             [[ "$_shm_cmd" != git-config-set ]] || _shm_ended=1
         fi
@@ -409,6 +422,7 @@ _shm_completion_operand() {
         git-worktree-path) [[ "$_shm_position" != 0 ]] || _shm_kind=worktree-branch ;;
         git-tag-list) _shm_kind=tag ;;
         git-sync) [[ "$_shm_position" != 0 ]] || _shm_kind=remote ;;
+        git-repo-switch) [[ "$_shm_position" != 0 ]] || _shm_kind='repo-name' ;;
         git-restore|start-vscode) _shm_kind='file' ;;
         copilot-session)
             case "$_shm_operation:$_shm_position" in
@@ -449,6 +463,10 @@ _shm_completion_apply_suffix() {
                         git-*:-C|git-*:--repository-path) _shm_repo="$value" ;;
                         git-worktree-switch:--path|git-worktree-remove:--path) _shm_named_target=1 ;;
                         git-*:--path) _shm_repo="$value" ;;
+                        git-repo-switch:--root) _shm_repo_root="$value"; _shm_repo_root_set=1 ;;
+                        git-repo-switch:--org) _shm_repo_org="$value" ;;
+                        git-repo-switch:--branch) _shm_repo_has_branch=1 ;;
+                        git-repo-switch:--worktree) _shm_repo_has_worktree=1 ;;
                         copilot-session:--repository|copilot-session:--branch|copilot-session:--cwd|copilot-session:--summary|copilot-session:--updated-before|copilot-session:--older-than)
                             _shm_session_filters+=("$arg" "$value") ;;
                         start-copilot:-C|copilot-launch-plan:-C|start-copilot:--change-dir|copilot-launch-plan:--change-dir)
@@ -461,6 +479,10 @@ _shm_completion_apply_suffix() {
                         --create|--create-new) _shm_create=1 ;;
                         --all) [[ "$_shm_cmd" != copilot-session ]] || _shm_session_filters+=(--all) ;;
                     esac
+                fi ;;
+            *)
+                if [[ "$_shm_cmd" == git-repo-switch && -z "$_shm_repo_name" && "$arg" != -* ]]; then
+                    _shm_repo_name="$arg"
                 fi ;;
         esac
     done
@@ -536,12 +558,150 @@ _shm_completion_session_candidates() {
     return 0
 }
 
+_shm_completion_local_repo_segment_ok() {
+    [[ -n "$1" && "$1" != '.' && "$1" != '..' && "$1" != */* && "$1" != *\\* ]]
+}
+
+_shm_completion_local_repo_trees() {
+    local container="$1" kind="$2" cur="$3"
+    local queue="$container"$'\n' dir next_queue dotgit inside head_ref head_rc branch entry rel
+    while [[ -n "$queue" ]]; do
+        next_queue=''
+        while IFS= read -r dir; do
+            [[ -n "$dir" ]] || continue
+            dotgit="$dir/.git"
+            if [[ -d "$dotgit" || -f "$dotgit" || -L "$dotgit" ]]; then
+                inside="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+                    -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+                    -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE \
+                    -u GIT_CEILING_DIRECTORIES -u GIT_DISCOVERY_ACROSS_FILESYSTEM \
+                    GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 \
+                    git -C "$dir" rev-parse --is-inside-work-tree --show-prefix 2>/dev/null && printf 'x')" || inside=''
+                if [[ "$inside" == $'true\n\nx' ]]; then
+                    head_rc=0
+                    head_ref="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+                        -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+                        -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE \
+                        -u GIT_CEILING_DIRECTORIES -u GIT_DISCOVERY_ACROSS_FILESYSTEM \
+                        GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 \
+                        git -C "$dir" symbolic-ref --quiet HEAD 2>/dev/null)" || head_rc=$?
+                    if [[ "$head_rc" == 0 || "$head_rc" == 1 ]]; then
+                        if [[ "$kind" == repo-branch ]]; then
+                            if [[ "$head_rc" == 0 && "$head_ref" == refs/heads/* ]]; then
+                                branch="${head_ref#refs/heads/}"
+                                printf '%s\n' "$branch"
+                            fi
+                        else
+                            if [[ "$cur" == /* ]]; then
+                                printf '%s\n' "$dir"
+                            elif [[ "$dir" == "$container" ]]; then
+                                printf '.\n'
+                            else
+                                rel="${dir#"$container"/}"
+                                if [[ "$cur" == ./* ]]; then
+                                    printf './%s\n' "$rel"
+                                else
+                                    printf '%s\n' "$rel"
+                                fi
+                            fi
+                        fi
+                    fi
+                fi
+                continue
+            fi
+            if [[ -f "$dir/HEAD" && -d "$dir/objects" ]]; then
+                continue
+            fi
+            while IFS= read -r -d '' entry; do
+                entry="${entry#./}"
+                [[ -n "$entry" ]] || continue
+                next_queue+="$dir/$entry"$'\n'
+            done < <(cd -- "$dir" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+        done <<< "$queue"
+        queue="$next_queue"
+    done
+}
+
+_shm_completion_local_repo_candidates() {
+    local root entry owner repo_entry name org container='' match_count=0
+    if [[ "$_shm_repo_root_set" == 1 ]]; then
+        root="$_shm_repo_root"
+    else
+        root="${SOURCE_REPOS:-}"
+    fi
+    [[ -n "$root" && -d "$root" ]] || return 0
+    root="$(cd -- "$root" 2>/dev/null && pwd -P)" || return 0
+
+    case "$_shm_kind" in
+        repo-org)
+            while IFS= read -r -d '' entry; do
+                entry="${entry#./}"
+                [[ -n "$entry" && "$entry" != '.git' ]] || continue
+                printf '%s\n' "$entry"
+            done < <(cd -- "$root" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null) | LC_ALL=C sort -u ;;
+        repo-name)
+            if [[ "$_shm_cur" == */* ]]; then
+                org="${_shm_cur%%/*}"
+                local rest="${_shm_cur#*/}"
+                [[ -z "$_shm_repo_org" && "$rest" != */* ]] || return 0
+                _shm_completion_local_repo_segment_ok "$org" || return 0
+                [[ -d "$root/$org" && ! -L "$root/$org" && "$org" != '.git' ]] || return 0
+                while IFS= read -r -d '' repo_entry; do
+                    repo_entry="${repo_entry#./}"
+                    [[ -n "$repo_entry" && "$repo_entry" != '.git' ]] || continue
+                    printf '%s/%s\n' "$org" "$repo_entry"
+                done < <(cd -- "$root/$org" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null) | LC_ALL=C sort -u
+            else
+                while IFS= read -r -d '' owner; do
+                    owner="${owner#./}"
+                    [[ -n "$owner" && "$owner" != '.git' ]] || continue
+                    [[ -z "$_shm_repo_org" || "$owner" == "$_shm_repo_org" ]] || continue
+                    while IFS= read -r -d '' repo_entry; do
+                        repo_entry="${repo_entry#./}"
+                        [[ -n "$repo_entry" && "$repo_entry" != '.git' ]] || continue
+                        printf '%s\n' "$repo_entry"
+                    done < <(cd -- "$root/$owner" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+                done < <(cd -- "$root" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null) | LC_ALL=C sort -u
+            fi ;;
+        repo-branch|repo-worktree)
+            if [[ "$_shm_kind" == repo-branch && "$_shm_repo_has_worktree" == 1 ]]; then return 0; fi
+            if [[ "$_shm_kind" == repo-worktree && "$_shm_repo_has_branch" == 1 ]]; then return 0; fi
+            [[ -n "$_shm_repo_name" ]] || return 0
+            name="$_shm_repo_name"
+            org="$_shm_repo_org"
+            if [[ "$name" == */* ]]; then
+                local left="${name%%/*}" right="${name#*/}"
+                [[ -z "$org" && "$right" != */* ]] || return 0
+                org="$left"; name="$right"
+            fi
+            _shm_completion_local_repo_segment_ok "$name" || return 0
+            if [[ -n "$org" ]]; then
+                _shm_completion_local_repo_segment_ok "$org" || return 0
+            fi
+            while IFS= read -r -d '' owner; do
+                owner="${owner#./}"
+                [[ -n "$owner" && "$owner" != '.git' ]] || continue
+                [[ -z "$org" || "$owner" == "$org" ]] || continue
+                while IFS= read -r -d '' repo_entry; do
+                    repo_entry="${repo_entry#./}"
+                    [[ "$repo_entry" == "$name" ]] || continue
+                    container="$root/$owner/$repo_entry"
+                    match_count=$((match_count + 1))
+                done < <(cd -- "$root/$owner" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+            done < <(cd -- "$root" 2>/dev/null && find . -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+            [[ "$match_count" == 1 && -n "$container" ]] || return 0
+            _shm_completion_local_repo_trees "$container" "$_shm_kind" "$_shm_cur" | LC_ALL=C sort -u ;;
+    esac
+    return 0
+}
+
 _shm_completion_candidates() {
     case "$_shm_kind" in
         options) printf '%s\n' "$_shm_options" | tr ' ' '\n' ;;
         subcommands) printf '%s\n' "$_shm_subcommands" | tr ' ' '\n' ;;
         enum:*) printf '%s\n' "${_shm_kind#enum:}" | tr ' ' '\n' ;;
         available-branch|worktree-branch|branch|remote-branch|revision|remote|tag|stash) _shm_completion_git_candidates ;;
+        repo-org|repo-name|repo-branch|repo-worktree) _shm_completion_local_repo_candidates ;;
         session) _shm_completion_session_candidates ;;
     esac
     return 0
