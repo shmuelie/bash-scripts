@@ -273,6 +273,34 @@ copilot_session_scope() {
     fi
 }
 
+copilot_repo_compatible() {
+    local recorded="${1,,}" canonical="${2,,}"
+    [[ -z "$recorded" || "$recorded" == "$canonical" ]] && return 0
+    if [[ "$canonical" == */*/* ]]; then
+        local rest="${canonical#*/}"
+        [[ "$recorded" == "$rest" || "$recorded" == "defaultcollection/$rest" ]] && return 0
+    fi
+    return 1
+}
+
+copilot_needs_identity_recovery() {
+    local repo="$1" branch="$2"
+    [[ -n "$_SCOPE_REPOSITORY" && -n "$_SCOPE_BRANCH" ]] || return 1
+    if [[ -n "$branch" && "$branch" != "$_SCOPE_BRANCH" ]]; then return 1; fi
+    if [[ -n "$repo" ]] && ! copilot_repo_compatible "$repo" "$_SCOPE_REPOSITORY"; then return 1; fi
+    local legacy=0
+    if [[ "$_SCOPE_REPOSITORY" == */*/* && -n "$repo" ]]; then
+        if [[ "${repo,,}" == defaultcollection/* ]]; then
+            legacy=1
+        else
+            local stripped="${repo#*/}"
+            [[ "$stripped" == "$repo" || "$stripped" != */* ]] && legacy=1
+        fi
+    fi
+    if [[ -n "$repo" && -n "$branch" && "$legacy" == "0" ]]; then return 1; fi
+    return 0
+}
+
 copilot_session_in_scope() {
     local cwd="$1" repository="$2" branch="$3"
     if [[ -n "$_SCOPE_REPOSITORY" && -n "$repository" &&
@@ -289,10 +317,11 @@ copilot_session_in_scope() {
 # Without --all, --id, or --cwd, use origin/branch identity with legacy cwd fallback.
 copilot_sessions() {
     local all=0 only_id='' id_glob='' repository='' branch='' recorded_cwd='' summary=''
-    local before='' older='' now='' age_cutoff=''
+    local before='' older='' now='' age_cutoff='' with_effective=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --all) all=1; shift ;;
+            --with-effective-identity) with_effective=1; shift ;;
             --id|--id-glob|--repository|--branch|--cwd|--summary|--updated-before|--older-than)
                 [[ $# -ge 2 && -n "$2" ]] || { log_error "$1 requires a nonempty value."; return 1; }
                 case "$1" in
@@ -358,9 +387,6 @@ copilot_sessions() {
         fi
         [[ "$malformed" == "0" ]] || continue
 
-        if [[ "$all" == "0" && -z "$only_id" && -z "$recorded_cwd" ]]; then
-            copilot_session_in_scope "$s_cwd" "$s_repo" "$s_branch" || continue
-        fi
         if [[ -n "$id_glob" ]]; then copilot_glob_matches "$id" "$id_glob" || continue; fi
         if [[ -n "$repository" ]]; then
             [[ -n "$s_repo" ]] || continue
@@ -385,13 +411,35 @@ copilot_sessions() {
             copilot_timestamp_before "$updated_epoch" "$age_cutoff" || continue
         fi
 
+        local eff_cwd="$s_cwd" eff_repo="$s_repo" eff_branch="$s_branch"
+        if [[ "$all" == "0" && -z "$only_id" && -z "$recorded_cwd" ]]; then
+            if copilot_needs_identity_recovery "$s_repo" "$s_branch" && have_cmd node; then
+                local rec_out rec_unavail='' rec_err=''
+                if rec_out="$(node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-identity.js" --args \
+                    "$dir" "$s_cwd" "$s_repo" "$s_branch" "$_SCOPE_REPOSITORY" "$_SCOPE_BRANCH")"; then
+                    IFS="$SHM_FS" read -r eff_cwd eff_repo eff_branch rec_unavail rec_err <<< "$rec_out"
+                    if [[ -n "$rec_unavail" ]]; then
+                        log_verbose "Identity recovery unavailable for Copilot session '$id': $rec_unavail"
+                    fi
+                    if [[ -n "$rec_err" ]]; then
+                        log_error "Invalid identity recovery evidence for Copilot session '$id' in '$dir': $rec_err"
+                    fi
+                fi
+            fi
+            copilot_session_in_scope "$eff_cwd" "$eff_repo" "$eff_branch" || continue
+        fi
+
         local events="$dir/events.jsonl" ecount=0 esize=0
         if [[ -f "$events" ]]; then
             ecount="$(wc -l < "$events" | tr -d ' ')"
             esize="$(stat -c '%s' "$events" 2>/dev/null || stat -f '%z' "$events" 2>/dev/null || echo 0)"
         fi
 
-        rows+=("$sort_key$SHM_FS$id$SHM_FS$display$SHM_FS$s_cwd$SHM_FS$s_branch$SHM_FS$s_repo$SHM_FS$s_created$SHM_FS$s_updated$SHM_FS$ecount$SHM_FS$esize$SHM_FS$dir")
+        if [[ "$with_effective" == "1" ]]; then
+            rows+=("$sort_key$SHM_FS$id$SHM_FS$display$SHM_FS$s_cwd$SHM_FS$s_branch$SHM_FS$s_repo$SHM_FS$s_created$SHM_FS$s_updated$SHM_FS$ecount$SHM_FS$esize$SHM_FS$dir$SHM_FS$eff_repo$SHM_FS$eff_branch")
+        else
+            rows+=("$sort_key$SHM_FS$id$SHM_FS$display$SHM_FS$s_cwd$SHM_FS$s_branch$SHM_FS$s_repo$SHM_FS$s_created$SHM_FS$s_updated$SHM_FS$ecount$SHM_FS$esize$SHM_FS$dir")
+        fi
     done
 
     [[ ${#rows[@]} -eq 0 ]] && return 0
