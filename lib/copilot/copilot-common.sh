@@ -317,11 +317,12 @@ copilot_session_in_scope() {
 # Without --all, --id, or --cwd, use origin/branch identity with legacy cwd fallback.
 copilot_sessions() {
     local all=0 only_id='' id_glob='' repository='' branch='' recorded_cwd='' summary=''
-    local before='' older='' now='' age_cutoff='' with_effective=0
+    local before='' before_raw='' older='' now='' age_cutoff='' with_effective=0 skip_event_count=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --all) all=1; shift ;;
             --with-effective-identity) with_effective=1; shift ;;
+            --skip-event-count) skip_event_count=1; shift ;;
             --id|--id-glob|--repository|--branch|--cwd|--summary|--updated-before|--older-than)
                 [[ $# -ge 2 && -n "$2" ]] || { log_error "$1 requires a nonempty value."; return 1; }
                 case "$1" in
@@ -332,6 +333,7 @@ copilot_sessions() {
                     --cwd) recorded_cwd="$2" ;;
                     --summary) summary="$2" ;;
                     --updated-before)
+                        before_raw="$2"
                         before="$(copilot_timestamp "$2")" ||
                             { log_error '--updated-before requires an ISO 8601 date or timestamp.'; return 1; } ;;
                     --older-than) older="$2" ;;
@@ -352,6 +354,29 @@ copilot_sessions() {
     [[ -d "$state_dir" ]] || return 0
     local _SCOPE_CWD _SCOPE_REPOSITORY _SCOPE_BRANCH
     copilot_session_scope
+
+    if have_cmd node; then
+        local scanner_args=(
+            --state-dir "$state_dir"
+            --scope-cwd "$_SCOPE_CWD"
+            --scope-repository "$_SCOPE_REPOSITORY"
+            --scope-branch "$_SCOPE_BRANCH"
+        )
+        [[ "$all" == "1" ]] && scanner_args+=(--all)
+        [[ -n "$only_id" ]] && scanner_args+=(--id "$only_id")
+        [[ -n "$id_glob" ]] && scanner_args+=(--id-glob "$id_glob")
+        [[ -n "$repository" ]] && scanner_args+=(--repository "$repository")
+        [[ -n "$branch" ]] && scanner_args+=(--branch "$branch")
+        [[ -n "$recorded_cwd" ]] && scanner_args+=(--cwd "$recorded_cwd")
+        [[ -n "$summary" ]] && scanner_args+=(--summary "$summary")
+        [[ -n "$before_raw" ]] && scanner_args+=(--updated-before "$before_raw")
+        [[ -n "$age_cutoff" ]] && scanner_args+=(--age-cutoff "$age_cutoff")
+        [[ "$skip_event_count" == "1" ]] && scanner_args+=(--skip-event-count)
+        [[ "$with_effective" == "1" ]] && scanner_args+=(--with-effective-identity)
+        [[ "${VERBOSE:-0}" == "1" ]] && scanner_args+=(--verbose)
+        node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-store-scanner.js" "${scanner_args[@]}"
+        return $?
+    fi
 
     local dir ws
     local rows=()
@@ -431,7 +456,9 @@ copilot_sessions() {
 
         local events="$dir/events.jsonl" ecount=0 esize=0
         if [[ -f "$events" ]]; then
-            ecount="$(wc -l < "$events" | tr -d ' ')"
+            if [[ "$skip_event_count" != "1" ]]; then
+                ecount="$(wc -l < "$events" | tr -d ' ')"
+            fi
             esize="$(stat -c '%s' "$events" 2>/dev/null || stat -f '%z' "$events" 2>/dev/null || echo 0)"
         fi
 

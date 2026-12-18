@@ -613,6 +613,8 @@ with open(os.environ["WORK"] + "/discovery.argv", "rb") as f:
 }
 
 @test "session results follow actual canonical list scope and leave recorded state unchanged" {
+    # Node executes only the local session-store scanner, not a CLI engine.
+    ln -sf "$REAL_NODE" "$WORK/stubs/node"
     mkdir -p "$WORK/project"
     local session="$COPILOT_HOME/session-state/11111111-1111-4111-8111-111111111111"
     mkdir -p "$session"
@@ -670,6 +672,8 @@ session_scope_fixture() {
 }
 
 @test "both shells complete moved GitHub sessions through canonical repository and branch scope" {
+    # Node executes only the local session-store scanner, not a CLI engine.
+    ln -sf "$REAL_NODE" "$WORK/stubs/node"
     mkdir -p "$WORK/moved-project" "$WORK/other"
     git -C "$WORK/moved-project" init -q -b main
     git -C "$WORK/moved-project" remote add origin https://github.com/owner/repo.git

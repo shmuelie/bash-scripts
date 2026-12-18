@@ -60,7 +60,7 @@ _shm_completion_contract() {
         copilot-session)
             _shm_subcommands='list select resume rename remove'
             case "$_shm_operation" in
-                list) _shm_options+=" $filters --all --json" ;;
+                list) _shm_options+=" $filters --all --skip-event-count --json" ;;
                 select) _shm_options+=" $filters --first --selector --stay-in-directory $preview" ;;
                 remove) _shm_options+=" $preview" ;;
             esac ;;

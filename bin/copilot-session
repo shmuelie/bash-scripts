@@ -12,7 +12,7 @@ usage() { cat <<'EOF'
 Usage: copilot-session <command> [args]
 
 Commands:
-  list [--all] [--id <id>] [filters] [--json]
+  list [--all] [--id <id>] [filters] [--skip-event-count] [--json]
                                        List sessions (defaults to current dir).
   select [filters] [prompt] [-- copilot-args...]
                                        Select a session globally and resume it.
@@ -55,6 +55,7 @@ case "$cmd" in
         while [[ $# -gt 0 ]]; do
             case "$1" in
                 --all) filters+=(--all); shift ;;
+                --skip-event-count) filters+=(--skip-event-count); shift ;;
                 --id|--repository|--branch|--cwd|--summary|--updated-before|--older-than)
                     [[ $# -ge 2 ]] || die "$1 requires a value."
                     filters+=("$1" "$2"); shift 2 ;;
@@ -105,6 +106,10 @@ case "$cmd" in
                     shift ;;
             esac
         done
+
+        if [[ "${DRY_RUN:-0}" == "1" || ( "$first" == "1" && -z "$selector" ) ]]; then
+            filters+=(--skip-event-count)
+        fi
 
         rows=()
         sessions_out="$(copilot_sessions "${filters[@]}")" || exit 1
@@ -194,7 +199,7 @@ case "$cmd" in
         fi
         workspace_yaml_set_strings "$ws" "${updates[@]}"
         log_verbose "Renamed session ${id:0:8} to '$new_name'"
-        copilot_sessions --id "$id"
+        copilot_sessions --id "$id" --skip-event-count
         ;;
     remove)
         ids=()
@@ -211,7 +216,7 @@ case "$cmd" in
                 remove_failed=1
                 continue
             fi
-            row="$(copilot_sessions --id "$id" | head -n1)"
+            row="$(copilot_sessions --id "$id" --skip-event-count | head -n1)"
             if [[ -z "$row" ]]; then
                 log_warn "Session '$id' not found."
                 remove_failed=1

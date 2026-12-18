@@ -32,6 +32,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   verbose diagnostics, malformed evidence emits diagnostics without failing
   healthy sessions, and recovered identities enter canonical launch preference
   consistently across listing, resume, selectors, completion, and `-C`.
+- Added `--skip-event-count` to `copilot-session list` (also used internally for
+  non-picker `select --first 1` / `--dry-run`, `rename`, and `remove` lookups)
+  to report `eventSize` without reading `events.jsonl` line counts.
+- Optimized Copilot session listing, automatic resume, completion, and
+  maintenance via a single-pass `session-store-scanner.js` (parsing each
+  `workspace.yaml` once, evaluating recorded metadata and age filters before
+  identity recovery, sharing an invocation-scoped Git origin cache per
+  normalized directory path, and retaining parsed event objects in
+  `session-maintenance.js` without duplicate `JSON.parse` passes).
 
 ## [0.3.1] - 2026-11-27
 

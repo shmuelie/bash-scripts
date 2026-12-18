@@ -170,7 +170,13 @@ Detached HEAD cannot establish a complete scope, but a known origin still
 excludes conflicting repositories during directory fallback. `--all` is explicit
 global discovery and `--id` remains an exact, directory-independent lookup.
 List and select share case-insensitive `--repository`, `--branch`, `--cwd`,
-and `--summary` glob filters, combined with AND. An explicit `--cwd` replaces
+and `--summary` glob filters, combined with AND. Metadata and age filters are
+evaluated before identity recovery so non-matching sessions skip journal reads
+and Git origin probes, and surviving recorded Git origin lookups are cached per
+normalized directory path within each invocation. Pass `--skip-event-count` to
+`copilot-session list` when event line counts are not needed (`eventSize` is
+still reported without reading `events.jsonl`); non-picker `select --first 1` /
+`--dry-run`, `rename`, and `remove` use it automatically. An explicit `--cwd` replaces
 the implicit current-directory scope and matches recorded paths literally
 (without resolving or normalizing them). Repository/branch/summary filters
 alone do not expand the implicit scope. Missing repository, branch, or directory
