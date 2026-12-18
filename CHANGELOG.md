@@ -15,6 +15,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--dry-run`, and repository-scoped Bash/zsh completion for organizations,
   repositories, branches, and worktrees.
 
+### Fixed
+
+- Copilot Azure DevOps session discovery now recognizes username-prefixed
+  modern (`dev.azure.com`) and legacy (`*.visualstudio.com`) HTTPS origins
+  (deriving the organization only from the host/path) and project-omitted HTTPS
+  forms including `DefaultCollection` (deriving the omitted project from the
+  decoded repository name without `.git`), while rejecting password-bearing,
+  malformed, and ambiguous authorities and preserving GitHub-only `--remote`.
+
 ## [0.3.1] - 2026-11-27
 
 ### Fixed
