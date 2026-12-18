@@ -192,6 +192,20 @@ components, decoded separators/control characters, omitted SSH projects, and
 ambiguous or multiple origins fail closed to local-directory discovery.
 Normalization uses Node (v12 or newer) without network access.
 
+When recorded `workspace.yaml` metadata is missing `repository`/`branch`/`cwd`
+or uses legacy Azure DevOps shapes (`Project/Repo` or
+`DefaultCollection/Project/Repo`), discovery attempts read-only recovery from
+the latest `session.start`/`session.resume`/`session.context_changed` lifecycle
+context in `events.jsonl` (streaming the full journal with bounded buffers and
+no size/line cutoffs) or a single compatible surviving recorded Git origin.
+Organization is never inferred from the current checkout alone, and today's
+branch never substitutes for a missing historical branch. Recorded metadata is
+never rewritten, known conflicts are preserved, incomplete trailing journal
+writes report only through verbose diagnostics, and malformed evidence emits an
+error while keeping healthy sessions usable. Recovered identities enter
+canonical launch-candidate preference consistently across listing, automatic
+and latest resume, selectors, completion, and `-C`/`--change-dir`.
+
 `--updated-before` accepts an ISO 8601 date or timestamp. `Z` or an explicit
 `+HH:MM`/`-HH:MM` offset identifies an instant; omitted offsets use the local
 timezone and date-only input means local midnight. `--older-than` takes a

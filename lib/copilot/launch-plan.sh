@@ -114,34 +114,36 @@ _shm_resolve_resume() {
     copilot_session_scope
 
     # Collect scoped sessions (newest first), dropping ignored/undated ones.
-    local ids=() names=() branches=() candidate_rows=() sessions_out
-    sessions_out="$(copilot_sessions)" || return 1
-    local id display s_cwd s_branch s_repo created updated ecount esize path
+    local ids=() names=() branches=() eff_repos=() eff_branches=() candidate_rows=() sessions_out
+    sessions_out="$(copilot_sessions --with-effective-identity)" || return 1
+    local id display s_cwd s_branch s_repo created updated ecount esize path eff_repo eff_branch
     # shellcheck disable=SC2034  # unpacking a fixed row; not all fields used here
-    while IFS="$SHM_FS" read -r id display s_cwd s_branch s_repo created updated ecount esize path; do
+    while IFS="$SHM_FS" read -r id display s_cwd s_branch s_repo created updated ecount esize path eff_repo eff_branch; do
         [[ -z "$updated" ]] && continue
         _shm_is_ignored_name "$display" && continue
         ids+=("$id"); names+=("$display"); branches+=("$s_branch")
+        eff_repos+=("$eff_repo"); eff_branches+=("$eff_branch")
         candidate_rows+=("$id$SHM_FS$display$SHM_FS$s_cwd$SHM_FS$s_branch$SHM_FS$s_repo$SHM_FS$created$SHM_FS$updated$SHM_FS$ecount$SHM_FS$esize$SHM_FS$path")
     done <<<"$sessions_out"
 
     local count=${#ids[@]}
     [[ "$count" -eq 0 ]] && return 0
 
-    # Prefer complete origin/branch matches over directory-only legacy sessions.
+    # Prefer complete origin/branch matches (including read-only recovered ones) over directory-only legacy sessions.
     if [[ -n "$_SCOPE_REPOSITORY" && -n "$_SCOPE_BRANCH" ]]; then
-        local identity_rows=() identity_ids=() identity_names=() identity_branches=() i
+        local identity_rows=() identity_ids=() identity_names=() identity_branches=() identity_eff_branches=() i
         for i in "${!ids[@]}"; do
-            IFS="$SHM_FS" read -r id display s_cwd s_branch s_repo created updated ecount esize path <<<"${candidate_rows[i]}"
-            if [[ -n "$s_repo" && "${s_repo,,}" == "${_SCOPE_REPOSITORY,,}" ]] &&
-               test "$s_branch" = "$_SCOPE_BRANCH"; then
+            if [[ -n "${eff_repos[i]}" && "${eff_repos[i],,}" == "${_SCOPE_REPOSITORY,,}" ]] &&
+               test "${eff_branches[i]}" = "$_SCOPE_BRANCH"; then
                 identity_ids+=("${ids[i]}"); identity_names+=("${names[i]}")
-                identity_branches+=("${branches[i]}"); identity_rows+=("${candidate_rows[i]}")
+                identity_branches+=("${branches[i]}"); identity_eff_branches+=("${eff_branches[i]}")
+                identity_rows+=("${candidate_rows[i]}")
             fi
         done
         if [[ ${#identity_ids[@]} -gt 0 ]]; then
             ids=("${identity_ids[@]}"); names=("${identity_names[@]}")
-            branches=("${identity_branches[@]}"); candidate_rows=("${identity_rows[@]}")
+            branches=("${identity_branches[@]}"); eff_branches=("${identity_eff_branches[@]}")
+            candidate_rows=("${identity_rows[@]}")
         fi
     fi
 
@@ -149,7 +151,7 @@ _shm_resolve_resume() {
     if [[ -n "$_SCOPE_BRANCH" ]]; then
         local m_ids=() m_names=() m_branches=() m_rows=() i
         for i in "${!ids[@]}"; do
-            if test "${branches[$i]}" = "$_SCOPE_BRANCH"; then
+            if test "${eff_branches[$i]}" = "$_SCOPE_BRANCH"; then
                 m_ids+=("${ids[$i]}"); m_names+=("${names[$i]}"); m_branches+=("${branches[$i]}")
                 m_rows+=("${candidate_rows[$i]}")
             fi

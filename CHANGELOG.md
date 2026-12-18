@@ -23,6 +23,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   forms including `DefaultCollection` (deriving the omitted project from the
   decoded repository name without `.git`), while rejecting password-bearing,
   malformed, and ambiguous authorities and preserving GitHub-only `--remote`.
+- Copilot session discovery now performs read-only, complete streaming identity
+  recovery for missing fields and legacy Azure DevOps shapes (`Project/Repo`,
+  `DefaultCollection/Project/Repo`) from `events.jsonl` lifecycle records
+  (without whole-journal byte/line cutoffs, using fixed-size buffers over UTF-8
+  and UTF-16 journals) or a single compatible surviving recorded Git origin.
+  Recorded metadata is preserved, incomplete trailing writes report only via
+  verbose diagnostics, malformed evidence emits diagnostics without failing
+  healthy sessions, and recovered identities enter canonical launch preference
+  consistently across listing, resume, selectors, completion, and `-C`.
 
 ## [0.3.1] - 2026-11-27
 

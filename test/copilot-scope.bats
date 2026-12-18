@@ -45,20 +45,24 @@ ids() { jq -r 'map(.id) | join(",")'; }
     done
 }
 
-@test "legacy local metadata is eligible but complete identities win automatic resume" {
+@test "legacy local metadata is eligible but complete and recovered identities win automatic resume" {
     fixture full owner/repo main /old/worktree
-    fixture legacy '' main "$PWD" 2026-01-03T00:00:00Z
-    fixture missing-branch owner/repo '' "$PWD" 2026-01-02T00:00:00Z
+    fixture missing-branch owner/repo '' "$PWD" 2026-01-03T00:00:00Z
+    fixture no-meta '' '' "$PWD" 2026-01-02T00:00:00Z
     fixture incomplete-conflict someone/repo '' "$PWD"
     fixture branch-conflict '' other "$PWD"
     fixture moved-incomplete '' main /old/worktree
     run copilot-session list --json
     [ "$status" -eq 0 ]
-    [ "$(printf '%s' "$output" | ids)" = legacy,missing-branch,full ]
+    [ "$(printf '%s' "$output" | ids)" = missing-branch,no-meta,full ]
     run copilot-launch-plan --json
     [ "$status" -eq 0 ]
     [[ "$output" == *full* ]]
     [ ! -e "$CANDIDATES" ]
+
+    # A legacy session with an exact historical branch and surviving Git cwd
+    # recovers read-only and enters canonical preference ahead of unresolved fallback.
+    fixture legacy '' main "$PWD" 2026-01-04T00:00:00Z
     rm -rf "$COPILOT_HOME/session-state/full"
     run copilot-launch-plan --selector selector --no-auto-resume --json
     [ "$status" -eq 0 ]
