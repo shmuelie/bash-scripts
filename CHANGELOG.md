@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 ### Added
 
 - Added `copilot-config` (`list`/`get`/`set`/`rm` across `global`, `repo`, and
@@ -21,8 +23,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `copilot-mcp` now supports `enable <name>`, `disable <name>` (with symlink
   protection and `--dry-run`), `get <name>` / `list <name> --detailed` with
   `--show-secrets`, and `--show-secrets` / `--pass-thru` on `add`.
-- `copilot-session` now supports `list --remote [--repository <owner/repo>] [--limit <1..100>]`
-  and `import <transcript.jsonl> [--name] [--working-directory] [--validate-only] [--dry-run]`.
+- `copilot-session` now supports `list --remote [--repository <owner/repo>] [--limit <1..100>]`,
+  `list --skip-event-count` (also used internally for non-picker `select --first 1` /
+  `--dry-run`, `rename`, and `remove` lookups), and
+  `import <transcript.jsonl> [--name] [--working-directory] [--validate-only] [--dry-run]`.
 - `copilot-plugin` now supports `enable <name>`, `disable <name>`,
   `update --all`, and verified `install --from-github <resource@revision>` with
   strict `--descriptor-digest` / `--bundle-digest` (`sha256:<64 hex>`) and
@@ -37,6 +41,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   worktree preference (`origin/HEAD` then primary worktree), `--confirm`,
   `--dry-run`, and repository-scoped Bash/zsh completion for organizations,
   repositories, branches, and worktrees.
+
+### Changed
+
+- Optimized Copilot session listing, automatic resume, completion, and
+  maintenance via a single-pass `session-store-scanner.js` (parsing each
+  `workspace.yaml` once, evaluating recorded metadata and age filters before
+  identity recovery, sharing an invocation-scoped Git origin cache per
+  normalized directory path, and retaining parsed event objects in
+  `session-maintenance.js` without duplicate `JSON.parse` passes).
 
 ### Fixed
 
@@ -55,15 +68,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   verbose diagnostics, malformed evidence emits diagnostics without failing
   healthy sessions, and recovered identities enter canonical launch preference
   consistently across listing, resume, selectors, completion, and `-C`.
-- Added `--skip-event-count` to `copilot-session list` (also used internally for
-  non-picker `select --first 1` / `--dry-run`, `rename`, and `remove` lookups)
-  to report `eventSize` without reading `events.jsonl` line counts.
-- Optimized Copilot session listing, automatic resume, completion, and
-  maintenance via a single-pass `session-store-scanner.js` (parsing each
-  `workspace.yaml` once, evaluating recorded metadata and age filters before
-  identity recovery, sharing an invocation-scoped Git origin cache per
-  normalized directory path, and retaining parsed event objects in
-  `session-maintenance.js` without duplicate `JSON.parse` passes).
 
 ## [0.3.1] - 2026-11-27
 
