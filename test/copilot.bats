@@ -20,8 +20,18 @@ case "$1 $2" in
   "plugin list") printf '[{"name":"dotnet-skills","marketplace":"dotnet-agent-skills","version":"1.2.3","enabled":true,"source":"marketplace"},{"name":"local-plugin","version":"0.1.0","enabled":true,"source":"direct","installedFrom":"owner/local-plugin"}]\n' ;;
   "plugin marketplace")
     case "$3" in
-      list) printf '  ◆ dotnet-agent-skills (GitHub: dotnet/skills)\n  • community (URL: https://example.com/mp.json)\n' ;;
-      browse) printf '  • alpha - First plugin\n  • beta - Second plugin\n' ;;
+      list)
+        if [[ "$4" == "--json" ]]; then
+          printf '[{"name":"dotnet-agent-skills","source":"GitHub: dotnet/skills","isDefault":true},{"name":"community","source":"URL: https://example.com/mp.json","isDefault":false}]\n'
+        else
+          printf '  ◆ dotnet-agent-skills (GitHub: dotnet/skills)\n  • community (URL: https://example.com/mp.json)\n'
+        fi ;;
+      browse)
+        if [[ "$5" == "--json" ]]; then
+          printf '[{"name":"alpha","description":"First plugin","marketplace":"%s"},{"name":"beta","description":"Second plugin","marketplace":"%s"}]\n' "$4" "$4"
+        else
+          printf '  • alpha - First plugin\n  • beta - Second plugin\n'
+        fi ;;
     esac ;;
   "mcp list") printf '{"mcpServers":{"ctx7":{"type":"http","url":"https://mcp.context7.com/mcp","source":"user","enabled":true,"tools":"*"},"local":{"type":"stdio","command":"npx","args":["-y","@x/y"],"source":"workspace","enabled":false,"tools":""}}}\n' ;;
 esac

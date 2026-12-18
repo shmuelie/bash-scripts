@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `copilot-plugin` now supports `enable <name>`, `disable <name>`,
+  `update --all`, and verified `install --from-github <resource@revision>` with
+  strict `--descriptor-digest` / `--bundle-digest` (`sha256:<64 hex>`) and
+  optional `--schema-version` validation.
+- `copilot-marketplace` now prefers native `--json` output (with schema
+  validation and legacy text fallback only when `--json` is unsupported) for
+  `list` and `browse`, and adds `update [name]` to refresh one or all
+  registered marketplace catalogs.
 - `git-repo-switch` navigates to existing local Git working trees under
   `<root>/<org>/<repo>` (`--root` overrides `SOURCE_REPOS`), supporting
   `org/name` or `--org`, exact `--branch`/`--worktree` selection, default
