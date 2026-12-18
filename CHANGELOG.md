@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `git-repo-switch` navigates to existing local Git working trees under
+  `<root>/<org>/<repo>` (`--root` overrides `SOURCE_REPOS`), supporting
+  `org/name` or `--org`, exact `--branch`/`--worktree` selection, default
+  worktree preference (`origin/HEAD` then primary worktree), `--confirm`,
+  `--dry-run`, and repository-scoped Bash/zsh completion for organizations,
+  repositories, branches, and worktrees.
+
 ## [0.3.1] - 2026-11-27
 
 ### Fixed

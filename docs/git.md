@@ -9,6 +9,7 @@ executable in `bin/`. Add `bin/` to your `PATH` first.
 |---|---|
 | `git-repo-new` | Clone a URL into a standard `<root>/<org>/<repo>/<branch>` layout (parses GitHub and Azure DevOps URLs) |
 | `git-repo-repair` | Conform existing clones and worktrees to that layout |
+| `git-repo-switch` | Resolve an existing local repository working tree under `<root>/<org>/<repo>` (prefers `origin/HEAD`, then primary worktree) |
 | `git-sync` | Fetch remotes with pruning and optional per-owner GitHub account selection |
 | `git-worktree-list` | List worktrees including bare, detached, locked, and prunable state |
 | `git-worktree-current` / `git-worktree-root` | Resolve the worktree for the current directory or the repository root |
@@ -42,6 +43,7 @@ that would `Set-Location` in PowerShell print the target path for scripts:
 cd "$(git-worktree-switch main)"
 cd "$(git-worktree-new my-feature)"
 cd "$(git-repo-new https://github.com/owner/repo)"
+cd "$(git-repo-switch owner/repo)"
 ```
 
 The installer additionally sources same-name `git-worktree-new` and
