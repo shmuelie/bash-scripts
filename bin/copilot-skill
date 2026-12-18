@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# copilot-skill — manage GitHub Copilot CLI skills.
+# Ported from Get-CopilotSkill, Add-CopilotSkill, Remove-CopilotSkill,
+# Enable-CopilotSkill, Disable-CopilotSkill.
+# Subcommands: list, add, remove, enable, disable.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/copilot/copilot-common.sh"
+
+usage() { cat <<'EOF'
+Usage: copilot-skill <command> [args]
+
+Commands:
+  list [pattern] [--source <source>] [--json]
+                                    List available skills (optional name glob/source filter).
+  add <source> [--project] [--dry-run]
+                                    Add a skill from a local file, directory, or HTTPS URL.
+  remove <name-or-dir> [--dry-run]  Remove a personal/project skill or custom directory.
+  enable <name> [--dry-run]         Enable a skill by name.
+  disable <name> [--dry-run]        Disable a skill by name.
+EOF
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    -h|--help|'') usage; [[ -n "$cmd" ]] && exit 0 || exit 2 ;;
+esac
+for _a in "$@"; do [[ "$_a" == "--" ]] && break; case "$_a" in -h|--help) usage; exit 0 ;; esac; done
+require_cmd copilot
+
+case "$cmd" in
+    list)
+        require_cmd jq
+        pattern='*'; source_filter=''; json=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --json) json=1; shift ;;
+                --source)
+                    [[ $# -ge 2 && -n "$2" ]] || die '--source requires a value.'
+                    source_filter="$2"; shift 2 ;;
+                -*) die "Unknown list option: $1" ;;
+                *) pattern="$1"; shift ;;
+            esac
+        done
+        raw="$(copilot_discover skill list --json)" || exit $?
+        if [[ -z "${raw//[[:space:]]/}" ]]; then
+            normalized='[]'
+        elif ! normalized="$(jq -cs '
+            def nonempty: type == "string" and test("\\S");
+            def opt_str: if . == null then "" elif type == "string" then . else error("expected string") end;
+            if length != 1 then error("expected one JSON array") else .[0] end |
+            if type != "array" then error("expected JSON array") else . end |
+            map(
+                if type != "object" then error("entry must be object") else . end |
+                if (.name | nonempty | not) then error("missing name") else . end |
+                if (.enabled | type) != "boolean" then error("enabled must be boolean") else . end |
+                (.source | opt_str) as $src |
+                {
+                    name: .name,
+                    description: (.description | opt_str),
+                    source: $src,
+                    path: (.path | opt_str),
+                    enabled: .enabled,
+                    removable: (($src | ascii_downcase) != "builtin" and ($src | ascii_downcase) != "plugin")
+                }
+            )' <<< "$raw" 2>/dev/null)"; then
+            die 'copilot skill list --json returned invalid JSON or schema.'
+        fi
+        mapfile -t rows < <(jq -c '.[]' <<< "$normalized")
+        matched=()
+        for r in "${rows[@]:-}"; do
+            [[ -z "$r" ]] && continue
+            sname="$(jq -r .name <<< "$r")"
+            ssrc="$(jq -r .source <<< "$r")"
+            if [[ -n "$source_filter" && "${ssrc,,}" != "${source_filter,,}" ]]; then continue; fi
+            # shellcheck disable=SC2053
+            [[ "$sname" == $pattern ]] || continue
+            matched+=("$r")
+        done
+        if [[ "$json" == "1" ]]; then
+            if [[ ${#matched[@]} -eq 0 ]]; then echo '[]'; else
+                printf '%s\n' "${matched[@]}" | jq -s '.'
+            fi
+        else
+            for r in "${matched[@]:-}"; do
+                [[ -z "$r" ]] && continue
+                sname="$(jq -r .name <<< "$r")"
+                ssrc="$(jq -r .source <<< "$r")"
+                senabled="$(jq -r 'if .enabled then "enabled" else "disabled" end' <<< "$r")"
+                sdesc="$(jq -r .description <<< "$r")"
+                printf '%-28s %-10s [%-8s] %s\n' "$sname" "$ssrc" "$senabled" "$sdesc"
+            done
+        fi
+        ;;
+    add)
+        src=''; project=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --project) project=1; shift ;;
+                --dry-run|--whatif) DRY_RUN=1; shift ;;
+                -*) die "Unknown add option: $1" ;;
+                *)
+                    [[ -z "$src" ]] || die "Unexpected argument: $1"
+                    src="$1"; shift ;;
+            esac
+        done
+        [[ -n "$src" ]] || die 'add requires a skill source (file, directory, or HTTPS URL).'
+        cli_args=(skill add)
+        [[ "$project" == "1" ]] && cli_args+=(--project)
+        cli_args+=("$src")
+        should_process "copilot ${cli_args[*]}" || exit 0
+        exe="$(resolve_copilot)"
+        if ! cmd_out="$("$exe" "${cli_args[@]}" 2>&1)"; then
+            die "Failed to add skill '$src': $cmd_out"
+        fi
+        [[ -z "$cmd_out" ]] || printf '%s\n' "$cmd_out"
+        ;;
+    remove|enable|disable)
+        action="$cmd"; target=''
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --dry-run|--whatif) DRY_RUN=1; shift ;;
+                -*) die "Unknown $action option: $1" ;;
+                *)
+                    [[ -z "$target" ]] || die "Unexpected argument: $1"
+                    target="$1"; shift ;;
+            esac
+        done
+        [[ -n "$target" ]] || die "$action requires a skill name."
+        cli_args=(skill "$action" "$target")
+        should_process "copilot ${cli_args[*]}" || exit 0
+        exe="$(resolve_copilot)"
+        if ! cmd_out="$("$exe" "${cli_args[@]}" 2>&1)"; then
+            die "Failed to $action skill '$target': $cmd_out"
+        fi
+        [[ -z "$cmd_out" ]] || printf '%s\n' "$cmd_out"
+        ;;
+    *) die "Unknown command: $cmd (see --help)" ;;
+esac

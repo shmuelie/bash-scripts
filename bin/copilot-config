@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# copilot-config — manage GitHub Copilot CLI configuration settings.
+# Ported from Get-CopilotConfig, Set-CopilotConfig, Remove-CopilotConfig.
+# Subcommands: list, get, set, rm.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/copilot/copilot-common.sh"
+
+usage() { cat <<'EOF'
+Usage: copilot-config <command> [args]
+
+Commands:
+  list [pattern] [--scope global|repo|local] [--repo|--local] [--json]
+                                  List settings (optional key glob filter).
+  get <key> [--scope global|repo|local] [--repo|--local]
+                                  Read a single dot-notation setting key.
+  set <key> <value> [--scope global|repo|local] [--repo|--local] [--dry-run]
+                                  Set a scalar key or append to a list key.
+  rm <key> [value] [--scope global|repo|local] [--repo|--local] [--dry-run]
+                                  Remove a key, or remove one item from a list key.
+EOF
+}
+
+validate_key() {
+    [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
+        die "Invalid Copilot config key: '$1'."
+}
+
+normalize_scope() {
+    case "${1,,}" in
+        global) printf 'Global\n' ;;
+        repo)   printf 'Repo\n' ;;
+        local)  printf 'Local\n' ;;
+        *) die "Invalid scope '$1': expected global, repo, or local." ;;
+    esac
+}
+
+scope_cli_args() {
+    case "$1" in
+        Repo)  printf '%s\n' '--repo' ;;
+        Local) printf '%s\n' '--local' ;;
+        *)     ;;
+    esac
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    -h|--help|'') usage; [[ -n "$cmd" ]] && exit 0 || exit 2 ;;
+esac
+for _a in "$@"; do [[ "$_a" == "--" ]] && break; case "$_a" in -h|--help) usage; exit 0 ;; esac; done
+require_cmd copilot
+
+case "$cmd" in
+    list)
+        require_cmd jq
+        pattern='*'; scope='Global'; json=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --json) json=1; shift ;;
+                --scope)
+                    [[ $# -ge 2 ]] || die '--scope requires global, repo, or local.'
+                    scope="$(normalize_scope "$2")"; shift 2 ;;
+                --repo) scope='Repo'; shift ;;
+                --local) scope='Local'; shift ;;
+                -*) die "Unknown list option: $1" ;;
+                *) pattern="$1"; shift ;;
+            esac
+        done
+        cli_args=(config)
+        scope_flag="$(scope_cli_args "$scope")"
+        [[ -z "$scope_flag" ]] || cli_args+=("$scope_flag")
+        cli_args+=(--list --json)
+        raw="$(copilot_discover "${cli_args[@]}")" || exit $?
+        if [[ -z "${raw//[[:space:]]/}" ]]; then
+            normalized='[]'
+        elif ! normalized="$(jq -cs --arg scope "$scope" '
+            if length != 1 then error("expected one JSON document") else .[0] end |
+            if type != "object" then error("expected JSON object") else . end |
+            to_entries | sort_by(.key) |
+            map({key: .key, value: .value, scope: $scope})' <<< "$raw" 2>/dev/null)"; then
+            die 'copilot config --list --json returned invalid JSON or schema.'
+        fi
+        mapfile -t rows < <(jq -c '.[]' <<< "$normalized")
+        matched=()
+        for r in "${rows[@]:-}"; do
+            [[ -z "$r" ]] && continue
+            k="$(jq -r .key <<< "$r")"
+            # shellcheck disable=SC2053
+            [[ "$k" == $pattern ]] || continue
+            matched+=("$r")
+        done
+        if [[ "$json" == "1" ]]; then
+            if [[ ${#matched[@]} -eq 0 ]]; then echo '[]'; else
+                printf '%s\n' "${matched[@]}" | jq -s '.'
+            fi
+        else
+            for r in "${matched[@]:-}"; do
+                [[ -z "$r" ]] && continue
+                k="$(jq -r .key <<< "$r")"
+                v="$(jq -r 'if (.value | type) == "string" then .value else (.value | tojson) end' <<< "$r")"
+                printf '%-32s %s\n' "$k" "$v"
+            done
+        fi
+        ;;
+    get)
+        key=''; scope='Global'
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --scope)
+                    [[ $# -ge 2 ]] || die '--scope requires global, repo, or local.'
+                    scope="$(normalize_scope "$2")"; shift 2 ;;
+                --repo) scope='Repo'; shift ;;
+                --local) scope='Local'; shift ;;
+                -*) die "Unknown get option: $1" ;;
+                *)
+                    [[ -z "$key" ]] || die "Unexpected argument: $1"
+                    key="$1"; shift ;;
+            esac
+        done
+        [[ -n "$key" ]] || die 'get requires a config key.'
+        validate_key "$key"
+        cli_args=(config)
+        scope_flag="$(scope_cli_args "$scope")"
+        [[ -z "$scope_flag" ]] || cli_args+=("$scope_flag")
+        cli_args+=("$key")
+        copilot_discover "${cli_args[@]}"
+        ;;
+    set)
+        key=''; value=''; value_set=0; scope='Global'; ended=0
+        while [[ $# -gt 0 ]]; do
+            if [[ "$ended" == "0" ]]; then
+                case "$1" in
+                    --scope)
+                        [[ $# -ge 2 ]] || die '--scope requires global, repo, or local.'
+                        scope="$(normalize_scope "$2")"; shift 2; continue ;;
+                    --repo) scope='Repo'; shift; continue ;;
+                    --local) scope='Local'; shift; continue ;;
+                    --dry-run|--whatif) DRY_RUN=1; shift; continue ;;
+                    --) ended=1; shift; continue ;;
+                    -*)
+                        if [[ -n "$key" && "$value_set" == "0" ]]; then
+                            value="$1"; value_set=1; shift; continue
+                        fi
+                        die "Unknown set option: $1" ;;
+                esac
+            fi
+            if [[ -z "$key" ]]; then
+                key="$1"
+            elif [[ "$value_set" == "0" ]]; then
+                value="$1"; value_set=1
+            else
+                die "Unexpected argument: $1"
+            fi
+            shift
+        done
+        [[ -n "$key" ]] || die 'set requires <key> and <value>.'
+        [[ "$value_set" == "1" && -n "$value" ]] || die 'set requires a non-empty <value>.'
+        validate_key "$key"
+        cli_args=(config)
+        scope_flag="$(scope_cli_args "$scope")"
+        [[ -z "$scope_flag" ]] || cli_args+=("$scope_flag")
+        cli_args+=("$key")
+        [[ "$value" != -* ]] || cli_args+=(--)
+        cli_args+=("$value")
+        should_process "copilot ${cli_args[*]} ($scope)" || exit 0
+        exe="$(resolve_copilot)"
+        if ! cmd_out="$("$exe" "${cli_args[@]}" 2>&1)"; then
+            die "Failed to set config '$key' ($scope): $cmd_out"
+        fi
+        [[ -z "$cmd_out" ]] || printf '%s\n' "$cmd_out"
+        ;;
+    rm|remove)
+        key=''; value=''; value_set=0; scope='Global'; ended=0
+        while [[ $# -gt 0 ]]; do
+            if [[ "$ended" == "0" ]]; then
+                case "$1" in
+                    --scope)
+                        [[ $# -ge 2 ]] || die '--scope requires global, repo, or local.'
+                        scope="$(normalize_scope "$2")"; shift 2; continue ;;
+                    --repo) scope='Repo'; shift; continue ;;
+                    --local) scope='Local'; shift; continue ;;
+                    --dry-run|--whatif) DRY_RUN=1; shift; continue ;;
+                    --) ended=1; shift; continue ;;
+                    -*)
+                        if [[ -n "$key" && "$value_set" == "0" ]]; then
+                            value="$1"; value_set=1; shift; continue
+                        fi
+                        die "Unknown rm option: $1" ;;
+                esac
+            fi
+            if [[ -z "$key" ]]; then
+                key="$1"
+            elif [[ "$value_set" == "0" ]]; then
+                value="$1"; value_set=1
+            else
+                die "Unexpected argument: $1"
+            fi
+            shift
+        done
+        [[ -n "$key" ]] || die 'rm requires a config key.'
+        validate_key "$key"
+        cli_args=(config)
+        scope_flag="$(scope_cli_args "$scope")"
+        [[ -z "$scope_flag" ]] || cli_args+=("$scope_flag")
+        cli_args+=(--rm "$key")
+        if [[ "$value_set" == "1" ]]; then
+            [[ -n "$value" ]] || die 'rm value must be non-empty when specified.'
+            [[ "$value" != -* ]] || cli_args+=(--)
+            cli_args+=("$value")
+        fi
+        should_process "copilot ${cli_args[*]} ($scope)" || exit 0
+        exe="$(resolve_copilot)"
+        if ! cmd_out="$("$exe" "${cli_args[@]}" 2>&1)"; then
+            die "Failed to remove config '$key' ($scope): $cmd_out"
+        fi
+        [[ -z "$cmd_out" ]] || printf '%s\n' "$cmd_out"
+        ;;
+    *) die "Unknown command: $cmd (see --help)" ;;
+esac
