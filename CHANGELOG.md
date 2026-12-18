@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `start-copilot` and `copilot-launch-plan` now expose `--sandbox`,
+  `--sync-session <on|off>`, `--trust-folder`, `--decision <boolean|choice>`,
+  repeatable `--choice`, `--blind`, `--disable-client-telemetry`, and
+  repeatable `--extension-preload` with native precondition checks, and relax
+  `--auto-tier` to forward arbitrary catalog routing profile IDs.
+- `copilot-mcp` now supports `enable <name>`, `disable <name>` (with symlink
+  protection and `--dry-run`), `get <name>` / `list <name> --detailed` with
+  `--show-secrets`, and `--show-secrets` / `--pass-thru` on `add`.
+- `copilot-session` now supports `list --remote [--repository <owner/repo>] [--limit <1..100>]`
+  and `import <transcript.jsonl> [--name] [--working-directory] [--validate-only] [--dry-run]`.
 - `copilot-plugin` now supports `enable <name>`, `disable <name>`,
   `update --all`, and verified `install --from-github <resource@revision>` with
   strict `--descriptor-digest` / `--bundle-digest` (`sha256:<64 hex>`) and

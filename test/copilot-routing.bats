@@ -59,8 +59,8 @@ teardown() { rm -rf -- "$WORK"; }
 
 @test "invalid routing combinations and values fail before native launch or preview" {
     local flags
-    for flags in '--fleet' '--auto-tier balance --model explicit' '--auto-tier fast' \
-        '--auto-tier=balance --model=explicit' '--auto-tier=fast' \
+    for flags in '--fleet' '--auto-tier balance --model explicit' \
+        '--auto-tier=balance --model=explicit' '--auto-tier=' \
         '--dynamic-retrieval skills=auto' '--dynamic-retrieval tools=on' \
         '--mouse on --no-mouse' '--mouse off --no-mouse' '--mouse auto' \
         '--prompt initial --interactive other'; do

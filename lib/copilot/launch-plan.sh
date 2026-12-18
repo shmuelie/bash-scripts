@@ -72,10 +72,18 @@ Routing and initial prompt:
   --prompt/-p <text>        Non-interactive autopilot prompt (also a bare argument).
   --interactive/-i <text>  Initial prompt that remains interactive.
   --fleet                  Fleet mode; requires a prompt or --interactive.
-  --auto-tier <tier>        efficiency, balance, or intelligence; model must be auto.
+  --auto-tier <tier>        Catalog Auto routing profile ID (e.g. efficiency, balance, intelligence); model must be auto.
   --dynamic-retrieval <setting>  skills=on or skills=off (repeatable; CLI persists it).
   --mouse <on|off>          Native mouse setting.
   --no-mouse               Native no-mouse switch; cannot combine with --mouse.
+  --sandbox                Run shell commands inside the OS sandbox for this run.
+  --sync-session <on|off>  Enable/disable read-only account history sync for this run.
+  --trust-folder           Trust working directory for one prompt-mode session (requires prompt).
+  --decision <boolean|choice>  One-shot decision inference (requires prompt).
+  --choice <value>         Allowed answer for --decision choice (repeatable; min 2; requires prompt).
+  --blind                  Hide model identity/usage for blind evaluation (requires --model).
+  --disable-client-telemetry  Disable Copilot-owned client telemetry for this run.
+  --extension-preload <path>  Preload trusted Node.js module (.cjs/.mjs) into extensions (repeatable).
   --remote                 Request remote control; requires one GitHub origin.
   --no-remote              Keep the session local (takes precedence).
 
@@ -226,6 +234,7 @@ build_launch_plan() {
     local assisted_approval=0
     local additional_mcp=() mcp_github_auth=()
     local fleet=0 auto_tier='' model='' no_mouse=0 mouse_present=0 no_eager_powershell=0 prefer_version=0
+    local trust_folder=0 decision='' choice_count=0 blind=0
     local enable_mcp=() disable_mcp=() fwd=() passthrough_args=() change_indices=() saw_ddash=0
 
     while [[ $# -gt 0 ]]; do
@@ -234,7 +243,7 @@ build_launch_plan() {
             passthrough_args+=("$1"); shift; continue
         fi
         case "$1" in
-            --auto-tier=*|--dynamic-retrieval=*|--mouse=*|--prefer-version=*|--interactive=*|--prompt=*|--model=*)
+            --auto-tier=*|--dynamic-retrieval=*|--mouse=*|--prefer-version=*|--interactive=*|--prompt=*|--model=*|--sync-session=*|--decision=*|--choice=*|--extension-preload=*)
                 set -- "${1%%=*}" "${1#*=}" "${@:2}" ;;
         esac
         case "$1" in
@@ -292,8 +301,7 @@ build_launch_plan() {
                 interactive="$2"; fwd+=(--interactive "$2"); shift 2 ;;
             --fleet) fleet=1; fwd+=("$1"); shift ;;
             --auto-tier)
-                [[ $# -ge 2 ]] || die '--auto-tier requires efficiency, balance, or intelligence.'
-                case "$2" in efficiency|balance|intelligence) ;; *) die 'Invalid --auto-tier: use efficiency, balance, or intelligence.' ;; esac
+                [[ $# -ge 2 && -n "$2" ]] || die '--auto-tier requires a non-empty routing profile ID.'
                 auto_tier="$2"; fwd+=("$1" "$2"); shift 2 ;;
             --dynamic-retrieval)
                 [[ $# -ge 2 ]] || die '--dynamic-retrieval requires skills=on or skills=off.'
@@ -304,6 +312,24 @@ build_launch_plan() {
                 case "$2" in on|off) ;; *) die 'Invalid --mouse: use on or off.' ;; esac
                 mouse_present=1; fwd+=("$1" "$2"); shift 2 ;;
             --no-mouse) no_mouse=1; fwd+=("$1"); shift ;;
+            --sandbox) fwd+=("$1"); shift ;;
+            --sync-session)
+                [[ $# -ge 2 ]] || die '--sync-session requires on or off.'
+                case "$2" in on|off) ;; *) die 'Invalid --sync-session: use on or off.' ;; esac
+                fwd+=("--sync-session=$2"); shift 2 ;;
+            --trust-folder) trust_folder=1; fwd+=("$1"); shift ;;
+            --decision)
+                [[ $# -ge 2 ]] || die '--decision requires boolean or choice.'
+                case "$2" in boolean|choice) ;; *) die 'Invalid --decision: use boolean or choice.' ;; esac
+                decision="$2"; fwd+=("$1" "$2"); shift 2 ;;
+            --choice)
+                [[ $# -ge 2 && -n "$2" ]] || die '--choice requires a non-empty value.'
+                choice_count=$((choice_count + 1)); fwd+=("$1" "$2"); shift 2 ;;
+            --blind) blind=1; fwd+=("$1"); shift ;;
+            --disable-client-telemetry) fwd+=("$1"); shift ;;
+            --extension-preload)
+                [[ $# -ge 2 && -n "$2" ]] || die '--extension-preload requires a module path.'
+                fwd+=("$1" "$2"); shift 2 ;;
             --no-eager-powershell-resolution)
                 no_eager_powershell=1; fwd+=("$1"); shift ;;
             --prefer-version)
@@ -375,6 +401,19 @@ build_launch_plan() {
     [[ "$no_mouse" == "0" || "$mouse_present" == "0" ]] ||
         die '--no-mouse cannot be combined with --mouse.'
     [[ -z "$prompt" || -z "$interactive" ]] || die 'Choose a prompt or --interactive, not both.'
+    [[ "$trust_folder" == "0" || -n "${prompt//[[:space:]]/}" ]] ||
+        die '--trust-folder requires a prompt (prompt-mode only).'
+    [[ -z "$decision" || -n "${prompt//[[:space:]]/}" ]] ||
+        die '--decision requires a prompt.'
+    if (( choice_count > 0 )); then
+        [[ -n "${prompt//[[:space:]]/}" ]] || die '--choice requires a prompt.'
+        [[ "$decision" == "choice" ]] || die '--choice requires --decision choice.'
+    fi
+    if [[ "$decision" == "choice" ]] && (( choice_count < 2 )); then
+        die '--decision choice requires at least two --choice values.'
+    fi
+    [[ "$blind" == "0" || -n "${model//[[:space:]]/}" ]] ||
+        die '--blind requires --model.'
     if [[ "$no_eager_powershell" == "1" ]]; then
         case "$(uname -s)" in
             MINGW*|MSYS*|CYGWIN*) ;;
