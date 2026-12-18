@@ -94,6 +94,17 @@ copilot_discover() {
     fi
 }
 
+copilot_json_flag_unsupported() {
+    local output="$1" line lower
+    while IFS= read -r line; do
+        lower="${line,,}"
+        if [[ "$lower" =~ (unexpected|unknown|unrecognized|invalid).*--json|--json.*(unexpected|unknown|unrecognized|invalid) ]]; then
+            return 0
+        fi
+    done <<< "$output"
+    return 1
+}
+
 # Current native JSON is an array, not a map or a wrapper object.
 copilot_plugins_json() {
     require_cmd jq
@@ -127,14 +138,7 @@ copilot_plugins_json() {
     else
         status=$?
     fi
-    local unsupported=0 lower
-    while IFS= read -r line; do
-        lower="${line,,}"
-        if [[ "$lower" =~ (unexpected|unknown|unrecognized|invalid).*--json|--json.*(unexpected|unknown|unrecognized|invalid) ]]; then
-            unsupported=1
-        fi
-    done <<< "$output"
-    if [[ "$unsupported" == "0" ]]; then
+    if ! copilot_json_flag_unsupported "$output"; then
         log_error "copilot plugin list --json failed (exit $status)."
         [[ -z "$output" ]] || printf '%s\n' "$output" >&2
         return "$status"
@@ -161,6 +165,96 @@ copilot_plugins_json() {
                 '{name:$name,fullName:$full,marketplace:(if $mkt=="" then null else $mkt end),
                   version:$version,source:$source,enabled:$enabled,installedFrom:null,
                   managed:($source!="builtin" and $source!="plugin-dir")}')"$'\n'
+        fi
+    done <<< "$output"
+    jq -cs '.' <<< "$records"
+}
+
+copilot_marketplaces_json() {
+    require_cmd jq
+    local exe output status normalized line mkt src records=''
+    exe="$(resolve_copilot)" || return 1
+    if output="$("$exe" plugin marketplace list --json 2>&1)"; then
+        [[ -n "${output//[[:space:]]/}" ]] || { printf '[]\n'; return 0; }
+        if ! normalized="$(jq -cs '
+            def nonempty: type == "string" and test("\\S");
+            def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
+            if length != 1 then error("Expected one JSON array") else .[0] end |
+            if type != "array" or (all(.[];
+                type == "object" and (.name | nonempty) and (.source | nonempty) and
+                ((has("isDefault") | not) or .isDefault == null or (.isDefault | type == "boolean"))) | not)
+            then error("Invalid marketplace inventory schema") else
+                map({
+                    name: (.name | trim),
+                    repository: (.source | sub("^(?i)(GitHub|URL):\\s+"; "") | trim),
+                    isDefault: ((.isDefault // false) == true)
+                })
+            end' <<< "$output" 2>/dev/null)"; then
+            log_error 'copilot plugin marketplace list --json returned invalid JSON or schema.'
+            return 1
+        fi
+        printf '%s\n' "$normalized"
+        return 0
+    else
+        status=$?
+    fi
+    if ! copilot_json_flag_unsupported "$output"; then
+        log_error "copilot plugin marketplace list --json failed (exit $status)."
+        [[ -z "$output" ]] || printf '%s\n' "$output" >&2
+        return "$status"
+    fi
+    output="$(copilot_discover plugin marketplace list)" || return $?
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^[[:space:]]+[◆•][[:space:]]+([^[:space:]]+)[[:space:]]+\((GitHub|URL):[[:space:]]+(.+)\) ]]; then
+            mkt="${BASH_REMATCH[1]}"; src="${BASH_REMATCH[3]}"
+            records+="$(jq -cn --arg name "$mkt" --arg repo "$src" \
+                '{name:$name,repository:$repo,isDefault:false}')"$'\n'
+        fi
+    done <<< "$output"
+    jq -cs '.' <<< "$records"
+}
+
+copilot_marketplace_browse_json() {
+    require_cmd jq
+    local target="$1" exe output status normalized line pname desc records=''
+    exe="$(resolve_copilot)" || return 1
+    if output="$("$exe" plugin marketplace browse "$target" --json 2>&1)"; then
+        [[ -n "${output//[[:space:]]/}" ]] || { printf '[]\n'; return 0; }
+        if ! normalized="$(jq -cs --arg mkt "$target" '
+            def nonempty: type == "string" and test("\\S");
+            def optional_string: . == null or type == "string";
+            def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
+            if length != 1 then error("Expected one JSON array") else .[0] end |
+            if type != "array" or (all(.[];
+                type == "object" and (.name | nonempty) and
+                (.description | optional_string) and
+                (.marketplace | optional_string)) | not)
+            then error("Invalid marketplace browse schema") else
+                map({
+                    name: (.name | trim),
+                    description: ((.description // "") | trim),
+                    marketplace: (if ((.marketplace // "") | trim) != "" then (.marketplace | trim) else $mkt end)
+                })
+            end' <<< "$output" 2>/dev/null)"; then
+            log_error "copilot plugin marketplace browse $target --json returned invalid JSON or schema."
+            return 1
+        fi
+        printf '%s\n' "$normalized"
+        return 0
+    else
+        status=$?
+    fi
+    if ! copilot_json_flag_unsupported "$output"; then
+        log_error "copilot plugin marketplace browse $target --json failed (exit $status)."
+        [[ -z "$output" ]] || printf '%s\n' "$output" >&2
+        return "$status"
+    fi
+    output="$(copilot_discover plugin marketplace browse "$target")" || return $?
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^[[:space:]]+•[[:space:]]+([^[:space:]]+)[[:space:]]+-[[:space:]]+(.+)$ ]]; then
+            pname="${BASH_REMATCH[1]}"; desc="${BASH_REMATCH[2]%"${BASH_REMATCH[2]##*[![:space:]]}"}"
+            records+="$(jq -cn --arg name "$pname" --arg desc "$desc" --arg mkt "$target" \
+                '{name:$name,description:$desc,marketplace:$mkt}')"$'\n'
         fi
     done <<< "$output"
     jq -cs '.' <<< "$records"

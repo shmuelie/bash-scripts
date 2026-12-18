@@ -15,8 +15,8 @@ worktree-move identity, without launching a picker or the native CLI.
 | Launcher | `start-copilot`, `copilot-launch-plan` |
 | Sessions | `copilot-session list/select/resume/rename/remove` |
 | Session maintenance | `copilot-session-maintenance merge/compress/repair-events` |
-| Plugins | `copilot-plugin list/install/update/uninstall` |
-| Marketplaces | `copilot-marketplace list/add/remove/browse` |
+| Plugins | `copilot-plugin list/install/update/uninstall/enable/disable` |
+| Marketplaces | `copilot-marketplace list/add/remove/browse/update` |
 | MCP servers | `copilot-mcp list/add/remove` |
 
 ## start-copilot

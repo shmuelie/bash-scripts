@@ -109,8 +109,8 @@ EOF
         for contract in \
             'copilot-session:list select resume rename remove' \
             'copilot-session-maintenance:repair-events compress merge' \
-            'copilot-mcp:list add remove' 'copilot-plugin:list install update uninstall' \
-            'copilot-marketplace:list add remove browse' 'dev-setup:check apply' \
+            'copilot-mcp:list add remove' 'copilot-plugin:list install update uninstall enable disable' \
+            'copilot-marketplace:list add remove browse update' 'dev-setup:check apply' \
             'dotnet-tool:list install update uninstall' 'node-alias:set remove list' \
             'node-version:list current available install uninstall use' \
             'nvm-config:root version installed deactivate node-mirror npm-mirror' \

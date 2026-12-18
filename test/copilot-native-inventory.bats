@@ -12,7 +12,7 @@ setup() {
     cat > "$WORK/bin/copilot" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS"
-if [[ "$*" == 'plugin list --json' && "$JSON_UNSUPPORTED" == 1 ]]; then
+if [[ ( "$*" == 'plugin list --json' || "$*" == 'plugin marketplace list --json' || "$*" == plugin\ marketplace\ browse\ *\ --json ) && "$JSON_UNSUPPORTED" == 1 ]]; then
     printf "error: unknown option '--json'\n" >&2
     exit 2
 fi
@@ -62,7 +62,7 @@ teardown() { rm -rf -- "$WORK"; }
     [ "$status" -eq 17 ]
     ! grep -q 'marketplace add' "$CALLS"
     export NATIVE_STATUS=0
-    printf '  ◆ market (GitHub: owner/repo)\n' > "$RESPONSE"
+    printf '[{"name":"market","source":"GitHub: owner/repo","isDefault":false}]\n' > "$RESPONSE"
     run copilot-marketplace add owner/repo
     [ "$status" -eq 0 ]
     ! grep -q 'marketplace add' "$CALLS"

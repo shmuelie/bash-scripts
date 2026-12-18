@@ -79,16 +79,18 @@ _shm_completion_contract() {
                 remove) _shm_options+=" $preview" ;;
             esac ;;
         copilot-plugin)
-            _shm_subcommands='list install update uninstall'
+            _shm_subcommands='list install update uninstall enable disable'
             case "$_shm_operation" in
                 list) _shm_options+=' --json' ;;
-                install|update|uninstall) _shm_options+=" $preview" ;;
+                install) _shm_options+=" --from-github --descriptor-digest --bundle-digest --schema-version $preview" ;;
+                update) _shm_options+=" --all $preview" ;;
+                uninstall|enable|disable) _shm_options+=" $preview" ;;
             esac ;;
         copilot-marketplace)
-            _shm_subcommands='list add remove browse'
+            _shm_subcommands='list add remove browse update'
             case "$_shm_operation" in
                 list|browse) _shm_options+=' --json' ;;
-                remove) _shm_options+=" $preview" ;;
+                remove|update) _shm_options+=" $preview" ;;
             esac ;;
         dev-tunnel)
             case "$_shm_operation" in
@@ -236,6 +238,8 @@ _shm_completion_value() {
         copilot-mcp:--arg|copilot-mcp:--url|copilot-mcp:--env|copilot-mcp:--header) _shm_value=text ;;
         copilot-mcp:--tools) _shm_value='enum:*' ;;
         copilot-mcp:--timeout) _shm_value=text ;;
+        copilot-plugin:--from-github|copilot-plugin:--descriptor-digest|copilot-plugin:--bundle-digest|copilot-plugin:--schema-version)
+            _shm_value=text ;;
         start-copilot:--selector|copilot-launch-plan:--selector|copilot-session:--selector) _shm_value=executable ;;
         start-copilot:--usage-output-file|copilot-launch-plan:--usage-output-file) _shm_value='file' ;;
         start-copilot:--add-dir|copilot-launch-plan:--add-dir|start-copilot:-C|copilot-launch-plan:-C|start-copilot:--change-dir|copilot-launch-plan:--change-dir)
