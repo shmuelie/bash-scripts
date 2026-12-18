@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # copilot-mcp — manage Copilot CLI MCP servers. Ported from McpServers.ps1.
-# Subcommands: list, add, remove.
+# Subcommands: list, get, add, remove, enable, disable.
 set -euo pipefail
 _SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 source "$_SHM_ROOT/lib/common.sh"
@@ -10,8 +10,10 @@ usage() { cat <<'EOF'
 Usage: copilot-mcp <command> [args]
 
 Commands:
-  list [pattern] [--source user|workspace|plugin|builtin] [--json]
-                               List configured MCP servers.
+  list [pattern] [--source user|workspace|plugin|builtin] [--detailed] [--show-secrets] [--json]
+                               List configured MCP servers (or inspect one with --detailed).
+  get <name> [--show-secrets] [--json]
+                               Inspect full configuration details for one MCP server.
   add <name> [options] [--dry-run]  Add an MCP server.
     --transport stdio|http|sse  (default: stdio)
     --command <cmd>             Command for stdio servers.
@@ -21,7 +23,11 @@ Commands:
     --header 'H: V'             HTTP header (repeatable).
     --tools <filter>           '*' (all), '' (none), or comma-separated tool names.
     --timeout <ms>             Timeout in milliseconds (1..4294967295).
+    --show-secrets             Include unmasked env/header values in output.
+    --pass-thru, --json        Pass --json to native add and output parsed server JSON.
   remove <name> [--dry-run]    Remove an MCP server by name.
+  enable <name> [--dry-run]    Enable a configured MCP server.
+  disable <name> [--dry-run]   Disable a configured MCP server.
 EOF
 }
 
@@ -30,11 +36,80 @@ validate_tools() {
         die "Tools must be '*', empty, or comma-separated non-empty tool names."
 }
 
+validate_server_name() {
+    [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
+        die "Invalid MCP server name: '$1'."
+}
+
 guard_managed_config() {
     local config
     config="$(copilot_home)/mcp-config.json"
     [[ ! -L "$config" ]] ||
-        die "MCP configuration is a symbolic link: $config. Manage its target directly; native add/remove may replace the link."
+        die "MCP configuration is a symbolic link: $config. Manage its target directly; native mutations may replace the link."
+}
+
+parse_mcp_detail_json() {
+    local raw="$1" target_name="$2"
+    require_cmd jq
+    [[ -n "${raw//[[:space:]]/}" ]] || die 'copilot mcp get --json returned an empty response.'
+    jq -cs --arg req "$target_name" '
+        def opt_str: if . == null then "" elif type == "string" then . else error("expected string") end;
+        if length != 1 then error("expected one JSON document") else .[0] end |
+        if type != "object" or (keys | length) == 0 then error("expected server object") else . end |
+        (if (has($req) and (.[$req] | type == "object")) then {k: $req, v: .[$req]}
+         elif (keys | length) == 1 and (to_entries[0].value | type == "object") then {k: to_entries[0].key, v: to_entries[0].value}
+         else {k: $req, v: .} end) |
+        .k as $sname | .v |
+        (if (has("enabled") and .enabled != null) then
+            if (.enabled | type) == "boolean" then .enabled else error("non-boolean enabled") end
+         else true end) as $enabled |
+        (if (has("tools") and .tools != null) then
+            if (.tools | type) == "string" then .tools
+            elif (.tools | type) == "array" then (.tools | map(tostring) | join(","))
+            else error("invalid tools") end
+         else "" end) as $tools |
+        (if (.type | opt_str) != "" then .type
+         elif (.url | opt_str) != "" then "http"
+         elif (.command | opt_str) != "" then "stdio"
+         else "" end) as $type |
+        {
+            name: $sname,
+            type: $type,
+            command: (.command | opt_str),
+            args: (if (.args == null) then ""
+                   elif (.args | type) == "array" then (.args | map(tostring) | join(" "))
+                   elif (.args | type) == "string" then .args
+                   else error("invalid args") end),
+            url: (.url | opt_str),
+            cwd: (.cwd | opt_str),
+            source: (.source | opt_str),
+            sourcePlugin: (.sourcePlugin | opt_str),
+            enabled: $enabled,
+            tools: $tools,
+            env: (if (.env | type) == "object" then .env else {} end),
+            headers: (if (.headers | type) == "object" then .headers else {} end),
+            timeout: (if has("timeout") then .timeout else null end)
+        }' <<< "$raw" 2>/dev/null || die 'copilot mcp get --json returned invalid JSON or schema.'
+}
+
+show_mcp_detail() {
+    local target_name="$1" show_secrets="$2" json="$3"
+    validate_server_name "$target_name"
+    local get_args=(mcp get "$target_name" --json)
+    [[ "$show_secrets" == "1" ]] && get_args+=(--show-secrets)
+    local raw detail
+    raw="$(copilot_discover "${get_args[@]}")" || exit $?
+    detail="$(parse_mcp_detail_json "$raw" "$target_name")" || exit $?
+    if [[ "$json" == "1" ]]; then
+        printf '%s\n' "$detail"
+    else
+        jq -r '"Name: \(.name)\nType: \(.type)\nSource: \(.source)\nEnabled: \(.enabled)\nTools: \(.tools)" +
+            (if .url != "" then "\nUrl: \(.url)" else "" end) +
+            (if .command != "" then "\nCommand: \(.command)" + (if .args != "" then " \(.args)" else "" end) else "" end) +
+            (if .cwd != "" then "\nCwd: \(.cwd)" else "" end) +
+            (if .sourcePlugin != "" then "\nSourcePlugin: \(.sourcePlugin)" else "" end) +
+            (if .timeout != null then "\nTimeout: \(.timeout)" else "" end)' <<< "$detail"
+    fi
 }
 
 cmd="${1:-}"; shift || true
@@ -49,17 +124,27 @@ exe="$(resolve_copilot)"
 case "$cmd" in
     list)
         require_cmd jq
-        pattern='*'; source_filter=''; json=0
+        pattern='*'; pattern_set=0; source_filter=''; json=0; detailed=0; show_secrets=0
         while [[ $# -gt 0 ]]; do
             case "$1" in
                 --json) json=1; shift ;;
+                --detailed) detailed=1; shift ;;
+                --show-secrets) show_secrets=1; shift ;;
                 --source)
                     [[ $# -ge 2 ]] || die '--source requires a value.'
                     source_filter="$2"; shift 2
                     case "$source_filter" in user|workspace|plugin|builtin) ;; *) die 'Invalid MCP source.' ;; esac ;;
-                *) pattern="$1"; shift ;;
+                -*) die "Unknown option: $1" ;;
+                *) pattern="$1"; pattern_set=1; shift ;;
             esac
         done
+        if [[ "$detailed" == "1" ]]; then
+            [[ -z "$source_filter" ]] || die '--source cannot be combined with --detailed.'
+            [[ "$pattern_set" == "1" ]] || die '--detailed requires a server name.'
+            show_mcp_detail "$pattern" "$show_secrets" "$json"
+            exit 0
+        fi
+        [[ "$show_secrets" == "0" ]] || die '--show-secrets requires --detailed (or use copilot-mcp get).'
         raw="$(copilot_discover mcp list --json)" || exit $?
         if ! normalized="$(jq -cs '
             def nonempty: type == "string" and length > 0;
@@ -105,11 +190,27 @@ case "$cmd" in
             done
         fi
         ;;
+    get)
+        name=''; show_secrets=0; json=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --show-secrets) show_secrets=1; shift ;;
+                --json) json=1; shift ;;
+                -*) die "Unknown get option: $1" ;;
+                *)
+                    [[ -z "$name" ]] || die 'get accepts only one server name.'
+                    name="$1"; shift ;;
+            esac
+        done
+        [[ -n "$name" ]] || die 'get requires a server name.'
+        show_mcp_detail "$name" "$show_secrets" "$json"
+        ;;
     add)
         name="${1:-}"; shift || true
         [[ -n "$name" && "$name" != -* ]] || die 'add requires a server name.'
         transport='stdio'; command=''; url=''; args=(); envs=(); headers=()
         tools=''; tools_present=0; timeout=''; timeout_present=0
+        show_secrets=0; passthru=0
         while [[ $# -gt 0 ]]; do
             case "$1" in
                 --transport|--command|--arg|--url|--env|--header|--tools|--timeout)
@@ -125,6 +226,8 @@ case "$cmd" in
                 --tools) tools="$2"; tools_present=1; shift 2 ;;
                 --tools=*) tools="${1#*=}"; tools_present=1; shift ;;
                 --timeout) timeout="$2"; timeout_present=1; shift 2 ;;
+                --show-secrets) show_secrets=1; shift ;;
+                --pass-thru|--json) passthru=1; shift ;;
                 --dry-run|--whatif) DRY_RUN=1; shift ;;
                 *) die "Unknown option: $1" ;;
             esac
@@ -147,6 +250,8 @@ case "$cmd" in
             if [[ -z "$tools" ]]; then add_args+=(--tools=); else add_args+=(--tools "$tools"); fi
         fi
         [[ -z "$timeout" ]] || add_args+=(--timeout "$timeout")
+        [[ "$show_secrets" == "1" ]] && add_args+=(--show-secrets)
+        [[ "$passthru" == "1" ]] && add_args+=(--json)
         add_args+=("$name")
         if [[ "$transport" == "stdio" ]]; then
             add_args+=(--)
@@ -155,7 +260,12 @@ case "$cmd" in
         else
             [[ -n "$url" ]] && add_args+=("$url")
         fi
-        "$exe" "${add_args[@]}" || die "Failed to add MCP server: $name"
+        if [[ "$passthru" == "1" ]]; then
+            raw="$("$exe" "${add_args[@]}" 2>&1)" || die "Failed to add MCP server: $name — $raw"
+            parse_mcp_detail_json "$raw" "$name"
+        else
+            "$exe" "${add_args[@]}" || die "Failed to add MCP server: $name"
+        fi
         ;;
     remove)
         name=''
@@ -173,6 +283,27 @@ case "$cmd" in
         should_process "copilot mcp remove $name" || exit 0
         guard_managed_config
         "$exe" mcp remove "$name" || die "Failed to remove MCP server: $name"
+        ;;
+    enable|disable)
+        action="$cmd"; name=''
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --dry-run|--whatif) DRY_RUN=1 ;;
+                -*) die "Unknown $action option: $1" ;;
+                *)
+                    [[ -z "$name" ]] || die "$action accepts only one server name."
+                    name="$1" ;;
+            esac
+            shift
+        done
+        [[ -n "$name" ]] || die "$action requires a server name."
+        validate_server_name "$name"
+        should_process "copilot mcp $action $name" || exit 0
+        guard_managed_config
+        if ! cmd_out="$("$exe" mcp "$action" "$name" 2>&1)"; then
+            die "Failed to $action MCP server '$name': $cmd_out"
+        fi
+        [[ -z "$cmd_out" ]] || printf '%s\n' "$cmd_out"
         ;;
     *) die "Unknown command: $cmd (see --help)" ;;
 esac

@@ -14,6 +14,10 @@ Usage: copilot-session <command> [args]
 Commands:
   list [--all] [--id <id>] [filters] [--skip-event-count] [--json]
                                        List sessions (defaults to current dir).
+  list --remote [--repository <owner/repo>] [--limit <1..100>] [--json]
+                                       List remote Mission Control sessions.
+  import <transcript.jsonl> [--name <name>] [--working-directory <dir>] [--validate-only] [--dry-run] [--json]
+                                       Import a semantic session transcript.
   select [filters] [prompt] [-- copilot-args...]
                                        Select a session globally and resume it.
   resume <id> [prompt] [-- copilot-args...]
@@ -51,18 +55,91 @@ for _a in "$@"; do [[ "$_a" == "--" ]] && break; case "$_a" in -h|--help) usage;
 
 case "$cmd" in
     list)
-        filters=(); json=0
+        filters=(); json=0; remote=0; remote_repo=''; remote_limit=''; local_only_flag=0
         while [[ $# -gt 0 ]]; do
             case "$1" in
-                --all) filters+=(--all); shift ;;
-                --skip-event-count) filters+=(--skip-event-count); shift ;;
-                --id|--repository|--branch|--cwd|--summary|--updated-before|--older-than)
+                --all) filters+=(--all); local_only_flag=1; shift ;;
+                --skip-event-count) filters+=(--skip-event-count); local_only_flag=1; shift ;;
+                --remote) remote=1; shift ;;
+                --limit)
+                    [[ $# -ge 2 ]] || die '--limit requires an integer (1..100).'
+                    remote_limit="$2"; shift 2 ;;
+                --repository)
+                    [[ $# -ge 2 ]] || die '--repository requires a value.'
+                    remote_repo="$2"; filters+=("$1" "$2"); shift 2 ;;
+                --id|--branch|--cwd|--summary|--updated-before|--older-than)
                     [[ $# -ge 2 ]] || die "$1 requires a value."
-                    filters+=("$1" "$2"); shift 2 ;;
+                    local_only_flag=1; filters+=("$1" "$2"); shift 2 ;;
                 --json) json=1; shift ;;
                 *) die "Unknown option: $1" ;;
             esac
         done
+        if [[ "$remote" == "1" ]]; then
+            [[ "$local_only_flag" == "0" ]] || die '--remote can only be combined with --repository, --limit, and --json.'
+            require_cmd copilot
+            require_cmd jq
+            remote_args=(sessions list --remote --json)
+            if [[ -n "$remote_repo" ]]; then
+                [[ "$remote_repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
+                    die "Remote --repository must be owner/name: '$remote_repo'."
+                remote_args+=(--repo "$remote_repo")
+            fi
+            if [[ -n "$remote_limit" ]]; then
+                if [[ ! "$remote_limit" =~ ^[0-9]+$ ]] || (( 10#$remote_limit < 1 || 10#$remote_limit > 100 )); then
+                    die '--limit must be an integer between 1 and 100.'
+                fi
+                remote_args+=(--limit "$remote_limit")
+            fi
+            raw="$(copilot_discover "${remote_args[@]}")" || exit $?
+            if [[ -z "${raw//[[:space:]]/}" ]]; then
+                normalized='[]'
+            elif ! normalized="$(jq -cs '
+                def opt_str: if . == null then "" elif type == "string" then . else (. | tostring) end;
+                if length != 1 then error("expected one JSON document") else .[0] end |
+                (if type == "object" and has("sessions") then .sessions
+                 elif type == "array" then .
+                 else error("expected sessions array") end) |
+                if type != "array" then error("sessions must be an array") else . end |
+                map(
+                    if type != "object" then error("entry must be object") else . end |
+                    (if ((.resumeId // "") | tostring) != "" then (.resumeId | tostring)
+                     elif ((.id // "") | tostring) != "" then (.id | tostring)
+                     else error("missing resumeId") end) as $id |
+                    (if ((.name // "") | tostring | test("\\S")) then (.name | tostring)
+                     elif ((.summary // "") | tostring | test("\\S")) then (.summary | tostring)
+                     else "(no summary)" end) as $name |
+                    (if ((.modifiedAt // "") | tostring) != "" then (.modifiedAt | tostring)
+                     elif ((.updatedAt // "") | tostring) != "" then (.updatedAt | tostring)
+                     else null end) as $updated |
+                    {
+                        id: $id,
+                        taskId: (.taskId | opt_str),
+                        source: (if ((.source // "") | tostring) != "" then (.source | tostring) else "remote" end),
+                        name: $name,
+                        cwd: (.cwd | opt_str),
+                        branch: (.branch | opt_str),
+                        repository: (.repository | opt_str),
+                        createdAt: (if ((.createdAt // "") | tostring) != "" then (.createdAt | tostring) else null end),
+                        updatedAt: $updated,
+                        eventCount: 0,
+                        eventSize: 0,
+                        path: ""
+                    }
+                ) | sort_by(.updatedAt // "") | reverse' <<< "$raw" 2>/dev/null)"; then
+                die 'copilot sessions list --remote --json returned invalid JSON or schema.'
+            fi
+            if [[ "$json" == "1" ]]; then
+                printf '%s\n' "$normalized"
+            else
+                printf '%-38s %-10s %-24s %s\n' 'ID' 'SOURCE' 'REPOSITORY' 'NAME'
+                while IFS="$SHM_FS" read -r rid rsrc rrepo rname; do
+                    [[ -z "$rid" ]] && continue
+                    printf '%-38s %-10s %-24s %s\n' "$rid" "$rsrc" "$rrepo" "$rname"
+                done < <(jq -r '.[] | [.id, .source, .repository, .name] | join("\u001f")' <<< "$normalized")
+            fi
+            exit 0
+        fi
+        [[ -z "$remote_limit" ]] || die '--limit is only valid with --remote.'
         sessions_out="$(copilot_sessions "${filters[@]}")" || exit 1
         if [[ "$json" == "1" ]]; then
             require_cmd jq
@@ -229,6 +306,51 @@ case "$cmd" in
             rm -rf -- "$path"
         done
         [[ "$remove_failed" == "0" ]] || exit 1
+        ;;
+    import)
+        transcript_path=''; import_name=''; work_dir=''; validate_only=0; json=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --name)
+                    [[ $# -ge 2 && -n "$2" ]] || die '--name requires a non-empty value.'
+                    import_name="$2"; shift 2 ;;
+                --working-directory)
+                    [[ $# -ge 2 && -n "$2" ]] || die '--working-directory requires a directory path.'
+                    work_dir="$2"; shift 2 ;;
+                --validate-only) validate_only=1; shift ;;
+                --json) json=1; shift ;;
+                --dry-run|--whatif) DRY_RUN=1; shift ;;
+                -*) die "Unknown import option: $1" ;;
+                *)
+                    [[ -z "$transcript_path" ]] || die "Unexpected argument: $1"
+                    transcript_path="$1"; shift ;;
+            esac
+        done
+        [[ -n "$transcript_path" ]] || die 'import requires a transcript file path.'
+        [[ -f "$transcript_path" ]] || die "Path must refer to an existing file: '$transcript_path'."
+        resolved_path="$(readlink -f -- "$transcript_path")" || die "Unable to resolve path: '$transcript_path'."
+        resolved_wd=''
+        if [[ -n "$work_dir" ]]; then
+            [[ -d "$work_dir" ]] || die "Working directory must refer to an existing directory: '$work_dir'."
+            resolved_wd="$(cd -- "$work_dir" && pwd -P)" || die "Unable to resolve working directory: '$work_dir'."
+        fi
+        require_cmd copilot
+        exe="$(resolve_copilot)"
+        import_args=(sessions import --output json)
+        [[ "$validate_only" == "1" ]] && import_args+=(--dry-run)
+        [[ -n "$import_name" ]] && import_args+=(--name "$import_name")
+        [[ -n "$resolved_wd" ]] && import_args+=(--working-directory "$resolved_wd")
+        import_args+=("$resolved_path")
+        should_process "copilot ${import_args[*]}" || exit 0
+        if ! out="$("$exe" "${import_args[@]}" 2>&1)"; then
+            die "Failed to import Copilot session from '$resolved_path': $out"
+        fi
+        if [[ "$json" == "1" ]]; then
+            require_cmd jq
+            jq '.' <<< "$out" 2>/dev/null || die 'copilot sessions import returned invalid JSON.'
+        else
+            printf '%s\n' "$out"
+        fi
         ;;
     *) die "Unknown command: $cmd (see --help)" ;;
 esac

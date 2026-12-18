@@ -58,11 +58,12 @@ _shm_completion_contract() {
         git-repo-repair) _shm_options+=" --root --org --name --json $preview $verbose" ;;
         git-repo-switch) _shm_options+=" --org --root --branch --worktree --confirm $preview $verbose" ;;
         copilot-session)
-            _shm_subcommands='list select resume rename remove'
+            _shm_subcommands='list select resume rename remove import'
             case "$_shm_operation" in
-                list) _shm_options+=" $filters --all --skip-event-count --json" ;;
+                list) _shm_options+=" $filters --all --remote --limit --skip-event-count --json" ;;
                 select) _shm_options+=" $filters --first --selector --stay-in-directory $preview" ;;
                 remove) _shm_options+=" $preview" ;;
+                import) _shm_options+=" --name --working-directory --validate-only --json $preview" ;;
             esac ;;
         copilot-session-maintenance)
             _shm_subcommands='repair-events compress merge'
@@ -72,11 +73,12 @@ _shm_completion_contract() {
                 merge) _shm_options+=" --remove-source $preview" ;;
             esac ;;
         copilot-mcp)
-            _shm_subcommands='list add remove'
+            _shm_subcommands='list get add remove enable disable'
             case "$_shm_operation" in
-                list) _shm_options+=' --source --json' ;;
-                add) _shm_options+=" --transport --command --arg --url --env --header --tools --timeout $preview" ;;
-                remove) _shm_options+=" $preview" ;;
+                list) _shm_options+=' --source --detailed --show-secrets --json' ;;
+                get) _shm_options+=' --show-secrets --json' ;;
+                add) _shm_options+=" --transport --command --arg --url --env --header --tools --timeout --show-secrets --pass-thru --json $preview" ;;
+                remove|enable|disable) _shm_options+=" $preview" ;;
             esac ;;
         copilot-plugin)
             _shm_subcommands='list install update uninstall enable disable'
@@ -122,7 +124,7 @@ _shm_completion_contract() {
             esac ;;
         start-copilot|copilot-launch-plan)
             _shm_options+=' --no-resume --resume-latest --resume-session --no-auto-resume --show-picker --include-unnamed --defer-resume --selector --no-allow-all --no-experimental --no-default-deny-tools --assisted-approval --allow-all-tools --usage-output-file --enable-mcp-server --disable-mcp-server --model --reasoning-effort --agent --mode --context --add-dir --log-level --output-format --session-id --name -C --change-dir --plan'
-            _shm_options+=' --prompt -p --interactive -i --fleet --auto-tier --dynamic-retrieval --mouse --no-mouse --additional-mcp-config --mcp-github-auth'
+            _shm_options+=' --prompt -p --interactive -i --fleet --auto-tier --dynamic-retrieval --mouse --no-mouse --sandbox --sync-session --trust-folder --decision --choice --blind --disable-client-telemetry --extension-preload --additional-mcp-config --mcp-github-auth'
             _shm_options+=' --remote --no-remote'
             if [[ "$_shm_cmd" == start-copilot ]]; then
                 _shm_options+=" --passthru $preview"
@@ -229,8 +231,8 @@ _shm_completion_value() {
             _shm_value=text ;;
         copilot-session:--id|start-copilot:--resume-session|copilot-launch-plan:--resume-session)
             _shm_value=session ;;
-        copilot-session:--cwd) _shm_value=directory ;;
-        copilot-session:--repository|copilot-session:--branch|copilot-session:--summary|copilot-session:--updated-before|copilot-session:--older-than|copilot-session:--first|copilot-session-maintenance:--keep)
+        copilot-session:--cwd|copilot-session:--working-directory) _shm_value=directory ;;
+        copilot-session:--repository|copilot-session:--branch|copilot-session:--summary|copilot-session:--updated-before|copilot-session:--older-than|copilot-session:--first|copilot-session:--limit|copilot-session:--name|copilot-session-maintenance:--keep)
             _shm_value=text ;;
         copilot-mcp:--transport) _shm_value='enum:stdio http sse' ;;
         copilot-mcp:--source) _shm_value='enum:user workspace plugin builtin' ;;
@@ -251,6 +253,10 @@ _shm_completion_value() {
         start-copilot:--auto-tier|copilot-launch-plan:--auto-tier) _shm_value='enum:efficiency balance intelligence' ;;
         start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval) _shm_value='enum:skills=on skills=off' ;;
         start-copilot:--mouse|copilot-launch-plan:--mouse) _shm_value='enum:on off' ;;
+        start-copilot:--sync-session|copilot-launch-plan:--sync-session) _shm_value='enum:on off' ;;
+        start-copilot:--decision|copilot-launch-plan:--decision) _shm_value='enum:boolean choice' ;;
+        start-copilot:--choice|copilot-launch-plan:--choice) _shm_value=text ;;
+        start-copilot:--extension-preload|copilot-launch-plan:--extension-preload) _shm_value='file' ;;
         start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config) _shm_value=mcp-config ;;
         package-update:--provider|package-update:--exclude-provider) _shm_value='enum:npm pip dotnet uv vscode psresource' ;;
         package-update:--options) _shm_value=text ;;
@@ -270,7 +276,7 @@ _shm_completion_value() {
 _shm_completion_equals_allowed() {
     case "$_shm_cmd:$1" in
         dev-tunnel:*) _shm_completion_value "$1"; [[ -n "$_shm_value" ]]; return $? ;;
-        start-copilot:--model|copilot-launch-plan:--model|start-copilot:--change-dir|copilot-launch-plan:--change-dir|start-copilot:--prompt|copilot-launch-plan:--prompt|start-copilot:--interactive|copilot-launch-plan:--interactive|start-copilot:--auto-tier|copilot-launch-plan:--auto-tier|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--mouse|copilot-launch-plan:--mouse|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--prefer-version|copilot-launch-plan:--prefer-version|copilot-mcp:--tools|git-worktree-remove:--delete-branch) return 0 ;;
+        start-copilot:--model|copilot-launch-plan:--model|start-copilot:--change-dir|copilot-launch-plan:--change-dir|start-copilot:--prompt|copilot-launch-plan:--prompt|start-copilot:--interactive|copilot-launch-plan:--interactive|start-copilot:--auto-tier|copilot-launch-plan:--auto-tier|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--mouse|copilot-launch-plan:--mouse|start-copilot:--sync-session|copilot-launch-plan:--sync-session|start-copilot:--decision|copilot-launch-plan:--decision|start-copilot:--choice|copilot-launch-plan:--choice|start-copilot:--extension-preload|copilot-launch-plan:--extension-preload|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--prefer-version|copilot-launch-plan:--prefer-version|copilot-mcp:--tools|git-worktree-remove:--delete-branch) return 0 ;;
     esac
     return 1
 }
@@ -278,7 +284,7 @@ _shm_completion_equals_allowed() {
 _shm_completion_repeatable() {
     case "$_shm_cmd:$1" in
         dev-tunnel:--labels|dev-tunnel:--all-labels|dev-tunnel:--add-labels|dev-tunnel:--remove-labels|dev-tunnel:--scopes|dev-tunnel:--port-number) return 0 ;;
-        package-update:--provider|package-update:--exclude-provider|git-worktree-update:--github-account|git-worktree-update-all:--github-account|git-worktree-update-all:--organization|git-worktree-update-all:--name|git-worktree-update-all:--exclude|git-sync:--github-account|copilot-mcp:--arg|copilot-mcp:--env|copilot-mcp:--header|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--enable-mcp-server|copilot-launch-plan:--enable-mcp-server|start-copilot:--disable-mcp-server|copilot-launch-plan:--disable-mcp-server|start-copilot:--add-dir|copilot-launch-plan:--add-dir) return 0 ;;
+        package-update:--provider|package-update:--exclude-provider|git-worktree-update:--github-account|git-worktree-update-all:--github-account|git-worktree-update-all:--organization|git-worktree-update-all:--name|git-worktree-update-all:--exclude|git-sync:--github-account|copilot-mcp:--arg|copilot-mcp:--env|copilot-mcp:--header|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--choice|copilot-launch-plan:--choice|start-copilot:--extension-preload|copilot-launch-plan:--extension-preload|start-copilot:--enable-mcp-server|copilot-launch-plan:--enable-mcp-server|start-copilot:--disable-mcp-server|copilot-launch-plan:--disable-mcp-server|start-copilot:--add-dir|copilot-launch-plan:--add-dir) return 0 ;;
     esac
     return 1
 }
@@ -431,6 +437,7 @@ _shm_completion_operand() {
         copilot-session)
             case "$_shm_operation:$_shm_position" in
                 resume:0|rename:0|remove:*) _shm_kind=session ;;
+                import:0) _shm_kind='file' ;;
             esac ;;
         copilot-session-maintenance)
             case "$_shm_operation:$_shm_position" in
