@@ -33,9 +33,13 @@ fixture() {
     for remote in \
         https://dev.azure.com/acme/Project%20Name/_git/Repo%20Name \
         https://dev.azure.com/acme/Project%20Name/_git/Repo%20Name.git/ \
+        https://another-user@dev.azure.com/acme/Project%20Name/_git/Repo%20Name \
+        https://another-user@dev.azure.com/acme/DefaultCollection/Project%20Name/_git/Repo%20Name.git \
         https://dev.azure.com/acme/DefaultCollection/Project%20Name/_git/Repo%20Name \
         https://acme.visualstudio.com/Project%20Name/_git/Repo%20Name.git \
+        https://another-user@acme.visualstudio.com/Project%20Name/_git/Repo%20Name \
         https://acme.visualstudio.com/DefaultCollection/Project%20Name/_git/Repo%20Name \
+        https://another-user@acme.visualstudio.com/DefaultCollection/Project%20Name/_git/Repo%20Name.git \
         git@ssh.dev.azure.com:v3/acme/Project%20Name/Repo%20Name \
         ssh://git@ssh.dev.azure.com/v3/acme/Project%20Name/Repo%20Name.git; do
         git remote set-url origin "$remote"
@@ -72,7 +76,17 @@ fixture() {
         https://dev.azure.com/acme/Project/_git/%2e%2e.git \
         https://dev.azure.com/acme/%2e/_git/Repo \
         https://dev.azure.com/-acme/Project/_git/Repo \
-        https://user@dev.azure.com/acme/Project/_git/Repo \
+        https://@dev.azure.com/acme/Project/_git/Repo \
+        https://user:pass@dev.azure.com/acme/Project/_git/Repo \
+        https://one@two@dev.azure.com/acme/Project/_git/Repo \
+        https://user%ZZ@dev.azure.com/acme/Project/_git/Repo \
+        https://user%3Apass@dev.azure.com/acme/Project/_git/Repo \
+        https://dev.azure.com/_git/Repo \
+        https://dev.azure.com/acme//_git/Repo \
+        https://dev.azure.com/acme/_git/%2Egit \
+        https://acme.visualstudio.com/OtherCollection/Project/_git/Repo \
+        git@ssh.dev.azure.com:v3/acme/Repo \
+        ssh://git@ssh.dev.azure.com/v3/acme/Repo \
         http://dev.azure.com/acme/Project/_git/Repo \
         ssh://git@ssh.dev.azure.com:22/v3/acme/Project/Repo \
         git@ssh.dev.azure.com:v3/acme/DefaultCollection/Project/Repo \
@@ -102,4 +116,39 @@ fixture() {
     run copilot-session list --json
     [ "$status" -eq 0 ]
     [ "$(printf '%s' "$output" | jq -r '.[0].id')" = moved ]
+}
+
+@test "project-omitted Azure HTTPS forms derive project from decoded repo without .git or DefaultCollection" {
+    fixture moved 'acme/Widget Name/Widget Name' feature/topic /old/tree
+    fixture wrong-collection 'acme/DefaultCollection/Widget Name' feature/topic "$PWD"
+    fixture wrong-org 'other-user/Widget Name/Widget Name' feature/topic "$PWD"
+    local remote
+    for remote in \
+        https://dev.azure.com/acme/_git/Widget%20Name \
+        https://dev.azure.com/acme/_git/Widget%20Name.git/ \
+        https://other-user@dev.azure.com/AcMe/_git/Widget%20Name%2Egit/ \
+        https://dev.azure.com/acme/DefaultCollection/_git/Widget%20Name \
+        https://other-user@dev.azure.com/acme/DefaultCollection/_git/Widget%20Name.git \
+        https://acme.visualstudio.com/_git/Widget%20Name \
+        https://other-user@acme.visualstudio.com/_git/Widget%20Name.git \
+        https://acme.visualstudio.com/DefaultCollection/_git/Widget%20Name \
+        https://other-user@acme.visualstudio.com/DefaultCollection/_git/Widget%20Name%2Egit/; do
+        git remote set-url origin "$remote"
+        run copilot-session list --json
+        [ "$status" -eq 0 ]
+        [ "$(printf '%s' "$output" | jq -r 'map(.id)|join(",")')" = moved ]
+        run copilot-launch-plan --json
+        [ "$status" -eq 0 ]
+        [ "$(printf '%s' "$output" | jq -r '.args | join(" ")')" = *"--resume moved"* ] || [[ "$(printf '%s' "$output" | jq -r '.args | join(" ")')" == *"--resume moved"* ]]
+    done
+
+    # Directory override (-C) and GitHub-only remote boundary apply consistently
+    cd "$WORK"
+    git -C "$WORK/project" remote set-url origin https://other-user@dev.azure.com/acme/DefaultCollection/_git/Widget%20Name.git
+    run copilot-launch-plan -C "$WORK/project" --remote --json
+    [ "$status" -eq 0 ]
+    local plan_json
+    plan_json="$(printf '%s\n' "$output" | awk '/^\{/{p=1} p')"
+    [[ "$(printf '%s' "$plan_json" | jq -r '.args | join(" ")')" == *"--resume moved"* ]]
+    [[ "$(printf '%s' "$plan_json" | jq -r '.args | join(" ")')" == *"--no-remote"* ]]
 }

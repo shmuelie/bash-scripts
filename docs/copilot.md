@@ -181,10 +181,15 @@ Azure DevOps origins also normalize to `organization/project/repository`:
 `https://dev.azure.com/org/project/_git/repo`,
 `https://org.visualstudio.com/project/_git/repo`, and
 `git@ssh.dev.azure.com:v3/org/project/repo` (or its `ssh://` spelling).
-HTTPS may include `DefaultCollection/`; encoded project/repository names and an
-optional `.git` suffix are supported. Invalid escapes, extra path segments,
-credentials/query/fragment components, decoded separators/control characters,
-and ambiguous or multiple origins fail closed to local-directory discovery.
+HTTPS may include a username prefix (the organization is always derived from
+the host/path, never the username), `DefaultCollection/`, encoded
+project/repository names, an optional `.git` suffix, and project-omitted forms
+(`https://dev.azure.com/org/_git/repo` or
+`https://org.visualstudio.com/[DefaultCollection/]_git/repo`) where the decoded
+repository name without `.git` supplies the omitted project. Invalid escapes,
+extra path segments, password-bearing/malformed authorities, query/fragment
+components, decoded separators/control characters, omitted SSH projects, and
+ambiguous or multiple origins fail closed to local-directory discovery.
 Normalization uses Node (v12 or newer) without network access.
 
 `--updated-before` accepts an ISO 8601 date or timestamp. `Z` or an explicit
