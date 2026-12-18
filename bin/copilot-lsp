@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# copilot-lsp — inspect language servers configured for Copilot CLI.
+# Ported from Get-CopilotLspServer. Subcommands: list.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/copilot/copilot-common.sh"
+
+usage() { cat <<'EOF'
+Usage: copilot-lsp <command> [args]
+
+Commands:
+  list [pattern] [--json]         List configured language servers (optional name glob).
+EOF
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    -h|--help|'') usage; [[ -n "$cmd" ]] && exit 0 || exit 2 ;;
+esac
+for _a in "$@"; do [[ "$_a" == "--" ]] && break; case "$_a" in -h|--help) usage; exit 0 ;; esac; done
+require_cmd copilot
+
+case "$cmd" in
+    list)
+        require_cmd jq
+        pattern='*'; json=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --json) json=1; shift ;;
+                -*) die "Unknown list option: $1" ;;
+                *) pattern="$1"; shift ;;
+            esac
+        done
+        raw="$(copilot_discover lsp list --json)" || exit $?
+        if [[ -z "${raw//[[:space:]]/}" ]]; then
+            normalized='[]'
+        elif ! normalized="$(jq -cs '
+            def nonempty: type == "string" and test("\\S");
+            def opt_str: if . == null then "" elif type == "string" then . else error("expected string") end;
+            if length != 1 then error("expected one JSON array") else .[0] end |
+            if type != "array" then error("expected JSON array") else . end |
+            map(
+                if type != "object" then error("entry must be object") else . end |
+                if (.name | nonempty | not) then error("missing name") else . end |
+                if (has("enabled") and .enabled != null and (.enabled | type) != "boolean") then
+                    error("enabled must be boolean") else . end |
+                (if has("extensions") then .extensions
+                 elif has("fileExtensions") then .fileExtensions
+                 else [] end) as $raw_ext |
+                (if $raw_ext == null then []
+                 elif ($raw_ext | type) == "string" then [$raw_ext]
+                 elif ($raw_ext | type) == "array" then ($raw_ext | map(tostring))
+                 else error("extensions must be array") end) as $exts |
+                (if ((.plugin // "") | tostring) != "" then (.plugin | opt_str)
+                 elif ((.sourcePlugin // "") | tostring) != "" then (.sourcePlugin | opt_str)
+                 else "" end) as $plugin |
+                {
+                    name: .name,
+                    command: (.command | opt_str),
+                    extensions: $exts,
+                    source: (.source | opt_str),
+                    plugin: $plugin,
+                    enabled: (if has("enabled") and .enabled != null then .enabled else true end)
+                }
+            )' <<< "$raw" 2>/dev/null)"; then
+            die 'copilot lsp list --json returned invalid JSON or schema.'
+        fi
+        mapfile -t rows < <(jq -c '.[]' <<< "$normalized")
+        matched=()
+        for r in "${rows[@]:-}"; do
+            [[ -z "$r" ]] && continue
+            lname="$(jq -r .name <<< "$r")"
+            # shellcheck disable=SC2053
+            [[ "$lname" == $pattern ]] || continue
+            matched+=("$r")
+        done
+        if [[ "$json" == "1" ]]; then
+            if [[ ${#matched[@]} -eq 0 ]]; then echo '[]'; else
+                printf '%s\n' "${matched[@]}" | jq -s '.'
+            fi
+        else
+            for r in "${matched[@]:-}"; do
+                [[ -z "$r" ]] && continue
+                lname="$(jq -r .name <<< "$r")"
+                lcmd="$(jq -r .command <<< "$r")"
+                lsrc="$(jq -r .source <<< "$r")"
+                lenabled="$(jq -r 'if .enabled then "enabled" else "disabled" end' <<< "$r")"
+                lexts="$(jq -r '.extensions | join(",")' <<< "$r")"
+                printf '%-20s %-10s [%-8s] %-16s %s\n' "$lname" "$lsrc" "$lenabled" "$lexts" "$lcmd"
+            done
+        fi
+        ;;
+    *) die "Unknown command: $cmd (see --help)" ;;
+esac

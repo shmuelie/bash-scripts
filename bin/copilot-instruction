@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# copilot-instruction — inspect instruction sources discovered by Copilot CLI.
+# Ported from Get-CopilotInstruction. Subcommands: list.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/copilot/copilot-common.sh"
+
+usage() { cat <<'EOF'
+Usage: copilot-instruction <command> [args]
+
+Commands:
+  list [pattern] [--location <loc>] [--json]
+                                  List discovered instruction sources.
+EOF
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    -h|--help|'') usage; [[ -n "$cmd" ]] && exit 0 || exit 2 ;;
+esac
+for _a in "$@"; do [[ "$_a" == "--" ]] && break; case "$_a" in -h|--help) usage; exit 0 ;; esac; done
+require_cmd copilot
+
+case "$cmd" in
+    list)
+        require_cmd jq
+        pattern='*'; loc_filter=''; json=0
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --json) json=1; shift ;;
+                --location)
+                    [[ $# -ge 2 && -n "$2" ]] || die '--location requires a value.'
+                    loc_filter="$2"; shift 2 ;;
+                -*) die "Unknown list option: $1" ;;
+                *) pattern="$1"; shift ;;
+            esac
+        done
+        raw="$(copilot_discover instruction list --json)" || exit $?
+        if [[ -z "${raw//[[:space:]]/}" ]]; then
+            normalized='[]'
+        elif ! normalized="$(jq -cs '
+            def nonempty: type == "string" and test("\\S");
+            def opt_str: if . == null then "" elif type == "string" then . else error("expected string") end;
+            if length != 1 then error("expected one JSON array") else .[0] end |
+            if type != "array" then error("expected JSON array") else . end |
+            map(
+                if type != "object" then error("entry must be object") else . end |
+                if (.id | nonempty | not) then error("missing id") else . end |
+                if (has("defaultDisabled") and .defaultDisabled != null and (.defaultDisabled | type) != "boolean") then
+                    error("defaultDisabled must be boolean") else . end |
+                {
+                    id: .id,
+                    label: (.label | opt_str),
+                    location: (.location | opt_str),
+                    type: (.type | opt_str),
+                    sourcePath: (.sourcePath | opt_str),
+                    defaultDisabled: ((.defaultDisabled // false) == true)
+                }
+            )' <<< "$raw" 2>/dev/null)"; then
+            die 'copilot instruction list --json returned invalid JSON or schema.'
+        fi
+        mapfile -t rows < <(jq -c '.[]' <<< "$normalized")
+        matched=()
+        for r in "${rows[@]:-}"; do
+            [[ -z "$r" ]] && continue
+            iid="$(jq -r .id <<< "$r")"
+            ilabel="$(jq -r .label <<< "$r")"
+            iloc="$(jq -r .location <<< "$r")"
+            ipath="$(jq -r .sourcePath <<< "$r")"
+            if [[ -n "$loc_filter" && "${iloc,,}" != "${loc_filter,,}" ]]; then continue; fi
+            # shellcheck disable=SC2053
+            if [[ "$iid" == $pattern || "$ilabel" == $pattern || "$ipath" == $pattern ]]; then
+                matched+=("$r")
+            fi
+        done
+        if [[ "$json" == "1" ]]; then
+            if [[ ${#matched[@]} -eq 0 ]]; then echo '[]'; else
+                printf '%s\n' "${matched[@]}" | jq -s '.'
+            fi
+        else
+            for r in "${matched[@]:-}"; do
+                [[ -z "$r" ]] && continue
+                iid="$(jq -r .id <<< "$r")"
+                iloc="$(jq -r .location <<< "$r")"
+                itype="$(jq -r .type <<< "$r")"
+                ipath="$(jq -r .sourcePath <<< "$r")"
+                printf '%-28s %-12s %-12s %s\n' "$iid" "$iloc" "$itype" "$ipath"
+            done
+        fi
+        ;;
+    *) die "Unknown command: $cmd (see --help)" ;;
+esac

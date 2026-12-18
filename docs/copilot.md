@@ -18,6 +18,10 @@ worktree-move identity, without launching a picker or the native CLI.
 | Plugins | `copilot-plugin list/install/update/uninstall/enable/disable` |
 | Marketplaces | `copilot-marketplace list/add/remove/browse/update` |
 | MCP servers | `copilot-mcp list/get/add/remove/enable/disable` |
+| Config | `copilot-config list/get/set/rm` |
+| Skills | `copilot-skill list/add/remove/enable/disable` |
+| Instructions | `copilot-instruction list` |
+| LSP servers | `copilot-lsp list` |
 
 ## start-copilot
 

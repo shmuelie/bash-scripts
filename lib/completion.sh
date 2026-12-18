@@ -5,8 +5,9 @@
 
 _shm_completion_commands() {
     printf '%s\n' \
-        ado-npm-token copilot-launch-plan copilot-marketplace copilot-mcp \
-        copilot-plugin copilot-session copilot-session-maintenance dev-setup dev-tunnel \
+        ado-npm-token copilot-config copilot-instruction copilot-launch-plan \
+        copilot-lsp copilot-marketplace copilot-mcp copilot-plugin \
+        copilot-session copilot-session-maintenance copilot-skill dev-setup dev-tunnel \
         dotnet-sdk-install dotnet-tool format-duration git-branch-list \
         git-branch-remove git-branch-switch git-config-set git-repo-new \
         git-repo-repair git-repo-switch git-restore git-stale-branch git-stash-restore \
@@ -94,6 +95,26 @@ _shm_completion_contract() {
                 list|browse) _shm_options+=' --json' ;;
                 remove|update) _shm_options+=" $preview" ;;
             esac ;;
+        copilot-config)
+            _shm_subcommands='list get set rm'
+            case "$_shm_operation" in
+                list) _shm_options+=' --scope --repo --local --json' ;;
+                get) _shm_options+=' --scope --repo --local' ;;
+                set|rm) _shm_options+=" --scope --repo --local $preview" ;;
+            esac ;;
+        copilot-skill)
+            _shm_subcommands='list add remove enable disable'
+            case "$_shm_operation" in
+                list) _shm_options+=' --source --json' ;;
+                add) _shm_options+=" --project $preview" ;;
+                remove|enable|disable) _shm_options+=" $preview" ;;
+            esac ;;
+        copilot-instruction)
+            _shm_subcommands='list'
+            [[ "$_shm_operation" != list ]] || _shm_options+=' --location --json' ;;
+        copilot-lsp)
+            _shm_subcommands='list'
+            [[ "$_shm_operation" != list ]] || _shm_options+=' --json' ;;
         dev-tunnel)
             case "$_shm_operation" in
                 '') _shm_subcommands='version user list show create update delete delete-all host connect port access token set unset clusters limits echo ping' ;;
@@ -242,6 +263,9 @@ _shm_completion_value() {
         copilot-mcp:--timeout) _shm_value=text ;;
         copilot-plugin:--from-github|copilot-plugin:--descriptor-digest|copilot-plugin:--bundle-digest|copilot-plugin:--schema-version)
             _shm_value=text ;;
+        copilot-config:--scope) _shm_value='enum:global repo local' ;;
+        copilot-skill:--source) _shm_value='enum:project personal plugin custom builtin' ;;
+        copilot-instruction:--location) _shm_value='enum:user repository plugin' ;;
         start-copilot:--selector|copilot-launch-plan:--selector|copilot-session:--selector) _shm_value=executable ;;
         start-copilot:--usage-output-file|copilot-launch-plan:--usage-output-file) _shm_value='file' ;;
         start-copilot:--add-dir|copilot-launch-plan:--add-dir|start-copilot:-C|copilot-launch-plan:-C|start-copilot:--change-dir|copilot-launch-plan:--change-dir)
@@ -443,6 +467,8 @@ _shm_completion_operand() {
             case "$_shm_operation:$_shm_position" in
                 repair-events:0|compress:0|merge:*) _shm_kind=session ;;
             esac ;;
+        copilot-skill)
+            [[ "$_shm_operation:$_shm_position" != add:0 ]] || _shm_kind='file' ;;
         dev-setup) [[ "$_shm_position" != 0 ]] || _shm_kind='file' ;;
         vscode-ext) [[ "$_shm_operation:$_shm_position" != install:0 ]] || _shm_kind='file' ;;
         in-location) [[ "$_shm_position" != 0 ]] || _shm_kind=directory ;;

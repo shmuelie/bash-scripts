@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added `copilot-config` (`list`/`get`/`set`/`rm` across `global`, `repo`, and
+  `local` scopes with automatic `--` insertion for dash-prefixed values),
+  `copilot-skill` (`list`/`add`/`remove`/`enable`/`disable` with `--project`
+  and `removable` metadata), `copilot-instruction list`, and `copilot-lsp list`
+  with strict JSON validation, `--dry-run`, and Bash/zsh completion.
 - `start-copilot` and `copilot-launch-plan` now expose `--sandbox`,
   `--sync-session <on|off>`, `--trust-folder`, `--decision <boolean|choice>`,
   repeatable `--choice`, `--blind`, `--disable-client-telemetry`, and
