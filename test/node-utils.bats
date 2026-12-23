@@ -204,6 +204,23 @@ TBL'
     [ "$output" = "1" ]
 }
 
+@test "dotnet-tool uninstall honors --dry-run in either position and rejects unknown options" {
+    stub dotnet 'echo "unexpected dotnet call" >&2; exit 1'
+    run dotnet-tool uninstall dotnet-ef --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"What if:"* ]]
+    [ ! -s "$CALL_LOG" ]
+
+    run dotnet-tool uninstall --whatif dotnet-ef
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"What if:"* ]]
+    [ ! -s "$CALL_LOG" ]
+
+    run dotnet-tool uninstall dotnet-ef --bogus
+    [ "$status" -ne 0 ]
+    [ ! -s "$CALL_LOG" ]
+}
+
 # ---- vscode extensions ---------------------------------------------------
 
 @test "vscode-ext list parses publisher.name@version" {
@@ -218,6 +235,23 @@ TBL'
     run vscode-ext install ms-python.python --pre-release
     [ "$status" -eq 0 ]
     grep -q -- '--install-extension ms-python.python --pre-release' "$CALL_LOG"
+}
+
+@test "vscode-ext uninstall honors --dry-run in either position and rejects unknown options" {
+    stub code 'echo "unexpected code call" >&2; exit 1'
+    run vscode-ext uninstall ms-python.python --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"What if:"* ]]
+    [ ! -s "$CALL_LOG" ]
+
+    run vscode-ext uninstall --whatif ms-python.python
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"What if:"* ]]
+    [ ! -s "$CALL_LOG" ]
+
+    run vscode-ext uninstall ms-python.python --bogus
+    [ "$status" -ne 0 ]
+    [ ! -s "$CALL_LOG" ]
 }
 
 # ---- service-process (systemd stub) -------------------------------------

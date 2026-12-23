@@ -14,6 +14,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CI/CD) published to GitHub Pages, organizing documentation into
   `docs/guides/` and `docs/commands/` and surfacing `CHANGELOG.md`.
 
+### Fixed
+
+- `copilot-marketplace remove`, `dotnet-tool uninstall`, and `vscode-ext uninstall`
+  now parse `--dry-run`/`--whatif` in any argument position and reject unknown
+  flags or extra operands instead of silently executing the removal.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
