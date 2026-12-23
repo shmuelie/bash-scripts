@@ -4,6 +4,7 @@
 # copilot-launch-plan:
 #   COPILOT_EXE          resolved copilot executable
 #   COPILOT_ARGS         array of arguments
+#   COPILOT_ENV          array of KEY=VALUE launch environment overrides
 #   COPILOT_PASSTHROUGH  1 when the prompt is a passthrough command (update/help)
 #   COPILOT_CWD          absolute effective planning/native directory
 #
@@ -86,6 +87,11 @@ Routing and initial prompt:
   --extension-preload <path>  Preload trusted Node.js module (.cjs/.mjs) into extensions (repeatable).
   --remote                 Request remote control; requires one GitHub origin.
   --no-remote              Keep the session local (takes precedence).
+  --terminal-progress      Ensure OSC 9;4 terminal progress env overrides (WT_SESSION,
+                           and COPILOT_MULTIPLEXER=none inside tmux).
+  --no-terminal-progress   Disable automatic OSC 9;4 terminal progress env overrides
+                           (takes precedence over --terminal-progress and
+                           SHM_COPILOT_TERMINAL_PROGRESS).
 
 MCP:
   --enable-mcp-server <n>  Force a server on and forward the native enable flag.
@@ -218,12 +224,14 @@ _shm_session_picker() {
     copilot_paginated_picker "$3"
 }
 
-# build_launch_plan ARGS... — parse arguments and populate COPILOT_EXE/ARGS/PASSTHROUGH.
+# build_launch_plan ARGS... — parse arguments and populate COPILOT_EXE/ARGS/ENV/PASSTHROUGH.
 build_launch_plan() {
     # These globals are consumed by start-copilot and copilot-launch-plan.
     # shellcheck disable=SC2034
     COPILOT_EXE=''
     COPILOT_ARGS=()
+    # shellcheck disable=SC2034
+    COPILOT_ENV=()
     # shellcheck disable=SC2034
     COPILOT_PASSTHROUGH=0
 
@@ -235,6 +243,7 @@ build_launch_plan() {
     local additional_mcp=() mcp_github_auth=()
     local fleet=0 auto_tier='' model='' no_mouse=0 mouse_present=0 no_eager_powershell=0 prefer_version=0
     local trust_folder=0 decision='' choice_count=0 blind=0
+    local terminal_progress_on=0 terminal_progress_off=0
     local enable_mcp=() disable_mcp=() fwd=() passthrough_args=() change_indices=() saw_ddash=0
 
     while [[ $# -gt 0 ]]; do
@@ -260,6 +269,8 @@ build_launch_plan() {
             --no-allow-all) no_allow_all=1; shift ;;
             --no-experimental) no_experimental=1; shift ;;
             --no-default-deny-tools) no_deny=1; shift ;;
+            --terminal-progress) terminal_progress_on=1; shift ;;
+            --no-terminal-progress) terminal_progress_off=1; shift ;;
             --assisted-approval)
                 assisted_approval=1
                 fwd+=("$1")
@@ -486,7 +497,110 @@ build_launch_plan() {
     # Arbitrary passthrough args (after --).
     [[ ${#passthrough_args[@]} -gt 0 ]] && COPILOT_ARGS+=("${passthrough_args[@]}")
     _shm_gate_remote
+    _shm_resolve_terminal_progress "$terminal_progress_on" "$terminal_progress_off" || return $?
     return 0
+}
+
+_shm_tmux_wt_session() {
+    [[ -n "${TMUX:-}" ]] && have_cmd tmux || return 1
+    local line
+    line="$(tmux show-environment WT_SESSION 2>/dev/null)" || return 1
+    [[ "$line" == WT_SESSION=* && -n "${line#WT_SESSION=}" ]] || return 1
+    printf '%s\n' "${line#WT_SESSION=}"
+}
+
+_shm_has_non_wt_terminal_env() {
+    [[ -n "${KITTY_WINDOW_ID:-}" || -n "${GHOSTTY_RESOURCES_DIR:-}" ||
+       -n "${WEZTERM_PANE:-}" || -n "${WEZTERM_EXECUTABLE:-}" ||
+       -n "${ALACRITTY_WINDOW_ID:-}" || -n "${ALACRITTY_SOCKET:-}" ]] && return 0
+    local tp="${TERM_PROGRAM:-}"
+    case "${tp,,}" in
+        ghostty|kitty|rio|foot|alacritty|iterm*|wezterm|vscode*|cursor|windsurf|conemu)
+            return 0 ;;
+    esac
+    return 1
+}
+
+_shm_tmux_client_is_wt_progressbar() {
+    [[ -n "${TMUX:-}" ]] && have_cmd tmux || return 1
+    _shm_has_non_wt_terminal_env && return 1
+    local info termname termtype termfeatures
+    info="$(tmux display-message -p '#{client_termname}|#{client_termtype}|#{client_termfeatures}' 2>/dev/null)" || return 1
+    IFS='|' read -r termname termtype termfeatures <<< "$info"
+    [[ ",$termfeatures," == *",progressbar,"* ]] || return 1
+    [[ -z "$termtype" ]] || return 1
+    case "${termname,,}" in
+        *kitty*|*ghostty*|*wezterm*|*foot*|*alacritty*|*rio*|*iterm*) return 1 ;;
+        xterm|xterm-*|'') return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Populate COPILOT_ENV so Copilot CLI emits raw OSC 9;4 progress indicators for
+# Windows Terminal sessions (over SSH/WSL and inside tmux).
+_shm_resolve_terminal_progress() {
+    local flag_on="$1" flag_off="$2" mode='auto' raw_env wt_value=''
+
+    if [[ "$flag_off" == "1" ]]; then
+        mode='off'
+    elif [[ "$flag_on" == "1" ]]; then
+        mode='on'
+    elif [[ -n "${SHM_COPILOT_TERMINAL_PROGRESS:-}" ]]; then
+        raw_env="${SHM_COPILOT_TERMINAL_PROGRESS,,}"
+        case "$raw_env" in
+            auto) mode='auto' ;;
+            on|1|true) mode='on' ;;
+            off|0|false) mode='off' ;;
+            *)
+                log_error "Invalid SHM_COPILOT_TERMINAL_PROGRESS: '$SHM_COPILOT_TERMINAL_PROGRESS' (expected auto, on, or off)."
+                return 1 ;;
+        esac
+    fi
+
+    [[ "$mode" == "off" ]] && return 0
+
+    if [[ "$mode" == "on" ]]; then
+        if [[ -n "${WT_SESSION:-}" ]]; then
+            wt_value="$WT_SESSION"
+        elif ! wt_value="$(_shm_tmux_wt_session)"; then
+            wt_value='1'
+        fi
+        COPILOT_ENV+=("WT_SESSION=$wt_value")
+        if [[ -n "${TMUX:-}" ]]; then
+            COPILOT_ENV+=("COPILOT_MULTIPLEXER=none")
+        fi
+        return 0
+    fi
+
+    # Auto mode: outside tmux, Copilot CLI already detects WT_SESSION natively.
+    [[ -n "${TMUX:-}" ]] || return 0
+
+    # Respect an explicit caller COPILOT_MULTIPLEXER setting in auto mode.
+    if [[ -n "${COPILOT_MULTIPLEXER:-}" && "$COPILOT_MULTIPLEXER" != "none" ]]; then
+        return 0
+    fi
+
+    if [[ -n "${WT_SESSION:-}" ]]; then
+        wt_value="$WT_SESSION"
+    elif wt_value="$(_shm_tmux_wt_session)"; then
+        :
+    elif _shm_tmux_client_is_wt_progressbar; then
+        wt_value='1'
+    else
+        return 0
+    fi
+
+    COPILOT_ENV+=("WT_SESSION=$wt_value" "COPILOT_MULTIPLEXER=none")
+    return 0
+}
+
+copilot_preview_env() {
+    local entry key val
+    for entry in "${COPILOT_ENV[@]}"; do
+        key="${entry%%=*}"
+        val="${entry#*=}"
+        printf ' %s=%q' "$key" "$val"
+    done
 }
 
 # Check the actual native directory, not cached session repository metadata.

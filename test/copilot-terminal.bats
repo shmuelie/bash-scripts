@@ -46,3 +46,8 @@ teardown() {
     run python3 "$REPO_ROOT/test/copilot-terminal.py" "$WORK" redirected
     [ "$status" -eq 0 ]
 }
+
+@test "launcher env overrides inject terminal progress vars while preserving tmux identity and job control" {
+    run python3 "$REPO_ROOT/test/copilot-terminal.py" "$WORK" env-override
+    [ "$status" -eq 0 ]
+}

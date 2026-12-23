@@ -36,13 +36,23 @@ build_launch_plan "${args[@]+"${args[@]}"}" || exit $?
 if [[ "$passthru" == "1" ]]; then
     printf 'Exe: %s\n' "$COPILOT_EXE"
     printf 'Passthrough: %s\n' "$([[ "$COPILOT_PASSTHROUGH" == "1" ]] && echo true || echo false)"
+    if [[ ${#COPILOT_ENV[@]} -gt 0 ]]; then
+        printf 'Env:'
+        copilot_preview_env
+        printf '\n'
+    fi
     printf 'Args:'
     copilot_preview_args
     printf '\n'
     exit 0
 fi
 
-if ! should_process "Execute: $COPILOT_EXE$(copilot_preview_args)"; then
+preview_env=''
+if [[ ${#COPILOT_ENV[@]} -gt 0 ]]; then
+    preview_env="$(copilot_preview_env)"
+    preview_env="${preview_env# } "
+fi
+if ! should_process "Execute: ${preview_env}$COPILOT_EXE$(copilot_preview_args)"; then
     exit 0
 fi
 
@@ -57,7 +67,11 @@ if [[ -t 0 && -t 1 ]]; then
     use_job_control=1
     set -m
 fi
-"$COPILOT_EXE" "${COPILOT_ARGS[@]}"
+if [[ ${#COPILOT_ENV[@]} -gt 0 ]]; then
+    env "${COPILOT_ENV[@]}" "$COPILOT_EXE" "${COPILOT_ARGS[@]}"
+else
+    "$COPILOT_EXE" "${COPILOT_ARGS[@]}"
+fi
 exit_code=$?
 if [[ "$use_job_control" == "1" ]]; then
     while [[ -n "$(jobs -sp)" ]]; do

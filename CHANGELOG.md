@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `start-copilot` and `copilot-launch-plan` now support OSC `9;4` terminal
+  progress indicators for Windows Terminal over SSH/WSL and inside `tmux`:
+  automatic `tmux` detection (via shell/tmux `WT_SESSION` or `progressbar` in
+  `#{client_termfeatures}` for generic `xterm*` clients), explicit
+  `--terminal-progress` / `--no-terminal-progress` flags and
+  `SHM_COPILOT_TERMINAL_PROGRESS=auto|on|off` override, Bash/zsh completion,
+  and `env` visibility in `--json`, `--passthru`, and `--dry-run` plans.
+- `reset-terminal` now appends `\033]9;4;0;0\007` to clear stuck OSC `9;4`
+  progress indicators after a crashed TUI.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed
