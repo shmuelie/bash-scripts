@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Copilot session selection now handles long session lists and short/narrow
+  terminals cleanly: `fzf` mode runs fullscreen (`--no-height`) with all
+  matching sessions in one scrollable list, a single-line header, and a
+  responsive per-session `--preview` pane instead of stuffing all session
+  metadata into `--header`; console fallback dynamically sizes each page to
+  terminal height with wrap-aware line packing (up to 22 items per page) and
+  pages/pauses interactive `?` detail output before redrawing.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

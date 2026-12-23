@@ -171,27 +171,46 @@ var fs = require('fs'), vm = require('vm');
 JS
 }
 
-@test "fzf page navigation selects exact IDs and never maps a forged label by prefix" {
+@test "fzf receives all candidates in one scrollable fullscreen list and rejects forged lines" {
     candidates 45
     unset SHM_TTY_PATH
-    export FZF_INDEX="$WORK/fzf-index" FZF_PAGE="$WORK/fzf-page" FZF_ACTIONS=MPMA
+    export FZF_CALLS="$WORK/fzf-calls" FZF_INPUT="$WORK/fzf-input" FZF_ARGS="$WORK/fzf-args"
+    export FZF_PREVIEW_PATH="$WORK/fzf-preview-path" FZF_PICK_LINE=$'44\t45 - Task 45'
     cat > "$WORK/bin/fzf" <<'EOF'
 #!/usr/bin/env bash
-cat > "$FZF_PAGE"
-index=0
-[[ ! -f "$FZF_INDEX" ]] || read -r index < "$FZF_INDEX"
-printf '%s\n' "$((index + 1))" > "$FZF_INDEX"
-key="${FZF_ACTIONS:index:1}"
-grep -F "$key - " "$FZF_PAGE" | head -n1
+printf 'call\n' >> "$FZF_CALLS"
+printf '%s\n' "$@" > "$FZF_ARGS"
+printf '%s\n' "${_SHM_PREVIEW_DIR:-}" > "$FZF_PREVIEW_PATH"
+cat > "$FZF_INPUT"
+if [[ -n "${FZF_STATUS:-}" ]]; then exit "$FZF_STATUS"; fi
+printf '%s\n' "$FZF_PICK_LINE"
 EOF
     chmod +x "$WORK/bin/fzf"
     run copilot_paginated_picker rows
     [ "$status" -eq 0 ]
-    [ "$output" = session-023 ]
-    printf '#!/usr/bin/env bash\ncat >/dev/null\nprintf "A - Forged session\\n"\n' > "$WORK/bin/fzf"
-    run copilot_paginated_picker rows
+    [ "$output" = session-045 ]
+    [ "$(wc -l < "$FZF_CALLS")" -eq 1 ]
+    grep -Fxq -- '--no-height' "$FZF_ARGS"
+    grep -Fxq -- '--with-nth=2..' "$FZF_ARGS"
+    grep -Fxq -- '--header=Sessions 1-45 of 45. Type to filter; no default selection.' "$FZF_ARGS"
+    ! grep -Fq 'Id: session-' "$FZF_ARGS"
+    ! grep -Fq 'Next page' "$FZF_INPUT"
+    ! grep -Fq 'Previous page' "$FZF_INPUT"
+    grep -Fxq $'0\t1 - Task 1' "$FZF_INPUT"
+    grep -Fxq $'44\t45 - Task 45' "$FZF_INPUT"
+    local pdir
+    pdir="$(cat "$FZF_PREVIEW_PATH")"
+    [ -n "$pdir" ]
+    [ ! -e "$pdir" ]
+
+    FZF_PICK_LINE=$'0\t1 - Forged session' run copilot_paginated_picker rows
     [ "$status" -eq 1 ]
     [[ "$output" == *'Invalid Copilot session selection'* ]]
+    [ ! -e "$(cat "$FZF_PREVIEW_PATH")" ]
+
+    FZF_STATUS=130 run copilot_paginated_picker rows
+    [ "$status" -eq 130 ]
+    [ ! -e "$(cat "$FZF_PREVIEW_PATH")" ]
 }
 
 @test "fzf without the start event opens help on Enter before accepting a session choice" {
@@ -211,13 +230,13 @@ if [[ ! -e "$FZF_OPENED" ]]; then
     touch "$FZF_OPENED"
     printf '%s\n' "${options[0]}"
 else
-    printf '%s\n' "${options[@]}" | grep -Fx 'B - Task 2'
+    printf '%s\n' "${options[@]}" | grep -Fx $'1\t2 - Task 2'
 fi
 EOF
     chmod +x "$WORK/bin/fzf"
     run copilot_paginated_picker rows
     [ "$status" -eq 0 ]
-    [[ "$output" == *'Name: Task 1'* ]]
+    [[ "$output" == *'Name: Task 1'* && "$output" == *'Name: Task 2'* ]]
     [ "${lines[-1]}" = session-002 ]
 }
 
@@ -225,8 +244,202 @@ EOF
     have_cmd fzf || skip 'fzf is not installed'
     candidates 2
     unset SHM_TTY_PATH
-    export FZF_DEFAULT_OPTS='--filter=^B'
+    export FZF_DEFAULT_OPTS='--filter=^2'
     run copilot_paginated_picker rows
     [ "$status" -eq 0 ]
     [ "$output" = session-002 ]
+}
+
+@test "fzf chooses responsive preview-window layouts and serves safe per-key previews" {
+    candidates 2
+    unset SHM_TTY_PATH
+    export FZF_ARGS="$WORK/fzf-args" FZF_PREV_OUT="$WORK/fzf-prev"
+    cat > "$WORK/bin/fzf" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$FZF_ARGS"
+preview_cmd=''
+for arg in "$@"; do
+    case "$arg" in
+        --preview=*) preview_cmd="${arg#--preview=}" ;;
+    esac
+done
+{
+    printf '===HELP===\n'
+    sh -c "${preview_cmd//\{1\}/help}"
+    printf '===ITEM0===\n'
+    sh -c "${preview_cmd//\{1\}/0}"
+    printf '===NEW===\n'
+    sh -c "${preview_cmd//\{1\}/new}"
+    printf '===CANCEL===\n'
+    sh -c "${preview_cmd//\{1\}/cancel}"
+    printf '===BAD===\n'
+    sh -c "${preview_cmd//\{1\}/'../etc/passwd'}"
+} > "$FZF_PREV_OUT"
+cat >/dev/null
+printf '0\t1 - Task 1\n'
+EOF
+    chmod +x "$WORK/bin/fzf"
+
+    LINES=30 COLUMNS=120 run copilot_paginated_picker rows
+    [ "$status" -eq 0 ]
+    grep -Fxq -- '--preview-window=right:45%:wrap' "$FZF_ARGS"
+    grep -Fq 'Id: session-001' "$FZF_PREV_OUT"
+    grep -Fq 'Full session details' "$FZF_PREV_OUT"
+    grep -Fq 'Start a new Copilot session' "$FZF_PREV_OUT"
+    grep -Fq 'Abort session selection' "$FZF_PREV_OUT"
+    [ "$(awk '/^===BAD===/{f=1;next} f' "$FZF_PREV_OUT")" = "" ]
+
+    LINES=24 COLUMNS=80 run copilot_paginated_picker rows
+    [ "$status" -eq 0 ]
+    grep -Fxq -- '--preview-window=down:40%:wrap' "$FZF_ARGS"
+
+    LINES=10 COLUMNS=80 run copilot_paginated_picker rows
+    [ "$status" -eq 0 ]
+    grep -Fxq -- '--preview-window=down:40%:wrap:hidden' "$FZF_ARGS"
+}
+
+@test "console picker adapts page size to short terminal heights and keeps M/P navigation exact" {
+    candidates 25
+    LINES=12 COLUMNS=80 run pick $'M\nP\nA\n'
+    [ "$status" -eq 0 ]
+    [ "$(cat "$WORK/selection")" = session-001 ]
+    [[ "$output" == *'Sessions 1-6 of 25 (page 1 of 5)'* ]]
+    [[ "$output" == *'G - Task 6'* ]]
+    [[ "$output" == *'Sessions 7-11 of 25 (page 2 of 5)'* ]]
+    [[ "$output" == *'A - Task 7'* && "$output" == *'P - Previous page'* ]]
+
+    LINES=12 COLUMNS=80 run pick $'M\nM\nM\nM\nE\n'
+    [ "$status" -eq 0 ]
+    [ "$(cat "$WORK/selection")" = session-025 ]
+    [[ "$output" == *'Sessions 22-25 of 25 (page 5 of 5)'* ]]
+
+    # Even on an extreme tiny terminal, at least 1 candidate is shown per page.
+    candidates 3
+    LINES=6 COLUMNS=80 run pick $'M\nM\nA\n'
+    [ "$status" -eq 0 ]
+    [ "$(cat "$WORK/selection")" = session-003 ]
+    [[ "$output" == *'Sessions 1-1 of 3 (page 1 of 3)'* ]]
+    [[ "$output" == *'Sessions 3-3 of 3 (page 3 of 3)'* ]]
+}
+
+@test "console picker packs pages with wrap-aware line counts for long and wide-Unicode labels" {
+    local i id long_name
+    rows=()
+    for ((i = 1; i <= 15; i++)); do
+        printf -v id 'session-%03d' "$i"
+        long_name="Task $i $(printf '%065d' 0)"
+        rows+=("$id$SHM_FS$long_name$SHM_FS$PWD${SHM_FS}main${SHM_FS}owner/repo${SHM_FS}2026-01-01${SHM_FS}2026-01-02${SHM_FS}3${SHM_FS}10$SHM_FS$COPILOT_HOME/session-state/$id")
+    done
+    # At 50 columns, each ~77-col line wraps to 2 rows and context wraps to 2 rows:
+    # 24 - (2 context + 1 M + 1 N + 1 C + 1 ? + 1 prompt) = 17 rows -> 8 wrapped items per page.
+    LINES=24 COLUMNS=50 run pick $'M\nP\nA\n'
+    [ "$status" -eq 0 ]
+    [ "$(cat "$WORK/selection")" = session-001 ]
+    [[ "$output" == *'Sessions 1-8 of 15 (page 1 of 2)'* ]]
+    [[ "$output" == *'Sessions 9-15 of 15 (page 2 of 2)'* ]]
+
+    # Wide emoji clusters (width 2 each) also trigger wrap-aware packing.
+    rows=()
+    local wide=''
+    for ((i = 0; i < 30; i++)); do wide+='👨‍👩‍👧‍👦'; done
+    for ((i = 1; i <= 10; i++)); do
+        printf -v id 'wide-%03d' "$i"
+        rows+=("$id$SHM_FS$wide $i$SHM_FS$PWD${SHM_FS}main${SHM_FS}owner/repo${SHM_FS}2026-01-01${SHM_FS}2026-01-02${SHM_FS}3${SHM_FS}10$SHM_FS$COPILOT_HOME/session-state/$id")
+    done
+    LINES=16 COLUMNS=50 run pick $'M\nA\n'
+    [ "$status" -eq 0 ]
+    [ "$(cat "$WORK/selection")" = wide-005 ]
+    [[ "$output" == *'Sessions 1-4 of 10 (page 1 of 3)'* ]]
+}
+
+@test "real tmux PTY renders visible fzf list and non-scrolling console pages on short terminals" {
+    have_cmd tmux || skip 'tmux is required for PTY regression'
+    have_cmd python3 || skip 'python3 is required for PTY regression'
+    unset SHM_TTY_PATH
+    run python3 - "$REPO_ROOT" "$WORK" <<'PY'
+import os, shutil, subprocess, sys, tempfile, time
+
+repo_root, work = sys.argv[1], sys.argv[2]
+
+def run_tmux(rows, cols, cmd, keys_seq=None, wait_text=None):
+    with tempfile.TemporaryDirectory() as d:
+        sock = os.path.join(d, "s")
+        env = dict(os.environ)
+        env.pop("TMUX", None)
+        subprocess.check_call(
+            ["tmux", "-S", sock, "-f", "/dev/null", "new-session", "-d",
+             "-x", str(cols), "-y", str(rows), "-s", "t", cmd],
+            env=env
+        )
+        try:
+            deadline = time.monotonic() + 10
+            pane = ""
+            while time.monotonic() < deadline:
+                pane = subprocess.check_output(
+                    ["tmux", "-S", sock, "capture-pane", "-t", "t:0.0", "-p"], env=env
+                ).decode()
+                if wait_text is None or wait_text in pane:
+                    break
+                time.sleep(0.05)
+            captured = pane
+            if keys_seq:
+                for key in keys_seq:
+                    subprocess.check_call(["tmux", "-S", sock, "send-keys", "-t", "t:0.0", key], env=env)
+                    time.sleep(0.15)
+                pane = subprocess.check_output(
+                    ["tmux", "-S", sock, "capture-pane", "-t", "t:0.0", "-p"], env=env
+                ).decode()
+            return captured, pane
+        finally:
+            subprocess.run(["tmux", "-S", sock, "kill-server"], env=env,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+# 1. Console fallback on 15x80 with 25 sessions: first line must not scroll off.
+out_file = os.path.join(work, "console-sel")
+console_cmd = f"""bash -c '
+source "{repo_root}/lib/common.sh"
+source "{repo_root}/lib/copilot/copilot-common.sh"
+source "{repo_root}/lib/copilot/session-selector.sh"
+rows=()
+for i in $(seq 1 25); do
+  printf -v id "session-%03d" "$i"
+  rows+=("$id${{SHM_FS}}Task $i${{SHM_FS}}/tmp${{SHM_FS}}main${{SHM_FS}}owner/repo${{SHM_FS}}2026-01-01${{SHM_FS}}2026-01-02${{SHM_FS}}3${{SHM_FS}}10${{SHM_FS}}/tmp/$id")
+done
+SHM_TTY_PATH=/dev/tty copilot_paginated_picker rows > "{out_file}"
+echo DONE
+sleep 2
+'"""
+initial, _ = run_tmux(15, 80, console_cmd, keys_seq=["M", "Enter", "A", "Enter"],
+                      wait_text="Session key (? or ?A for details):")
+lines = [l for l in initial.splitlines() if l.strip()]
+assert lines[0].startswith("Sessions 1-9 of 25 (page 1 of 3)"), initial
+assert "A - Task 1" in initial, initial
+assert lines[-1].startswith("Session key (? or ?A for details):"), initial
+deadline = time.monotonic() + 5
+while time.monotonic() < deadline and not os.path.exists(out_file):
+    time.sleep(0.05)
+assert open(out_file).read().strip() == "session-010", open(out_file).read()
+
+# 2. Real fzf on 24x80 with 45 sessions: choices and preview must be visible.
+if shutil.which("fzf"):
+    fzf_out = os.path.join(work, "fzf-sel")
+    fzf_cmd = f"""bash -c '
+source "{repo_root}/lib/common.sh"
+source "{repo_root}/lib/copilot/copilot-common.sh"
+source "{repo_root}/lib/copilot/session-selector.sh"
+rows=()
+for i in $(seq 1 45); do
+  printf -v id "session-%03d" "$i"
+  rows+=("$id${{SHM_FS}}Task $i${{SHM_FS}}/tmp${{SHM_FS}}main${{SHM_FS}}owner/repo${{SHM_FS}}2026-01-01${{SHM_FS}}2026-01-02${{SHM_FS}}3${{SHM_FS}}10${{SHM_FS}}/tmp/$id")
+done
+copilot_paginated_picker rows > "{fzf_out}"
+echo DONE
+sleep 2
+'"""
+    initial, after_down = run_tmux(24, 80, fzf_cmd, keys_seq=["Down"], wait_text="1 - Task 1")
+    assert "? - Full session details" in initial, initial
+    assert "1 - Task 1" in initial, initial
+    assert "Id: session-001" in after_down, after_down
+PY
+    [ "$status" -eq 0 ]
 }
