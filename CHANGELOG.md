@@ -31,6 +31,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `git_worktrees` now parses `git worktree list --porcelain -z` and decodes
   Git C-quoted paths and reasons so worktrees with special characters resolve
   reliably.
+- `perf-record` now stores state in a private mode-`0700` per-user directory,
+  refuses symlinked state paths, verifies recorded PID start time and `perf`
+  identity before signaling, surfaces immediate startup failures, and verifies
+  output creation on `stop`.
 
 ## [0.5.0] - 2026-12-23
 
