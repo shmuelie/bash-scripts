@@ -1,6 +1,11 @@
+---
+title: Utilities Commands
+description: Bash port of Shmuelie.Utilities for .NET tools, Python pip/uv, VS Code extensions, terminal reset/config, systemd services, perf, and app inventory.
+---
+
 # Utilities commands
 
-See [shell completion](completions.md) for Bash/zsh command flags, enumerated
+See [shell completion](../guides/completions.md) for Bash/zsh command flags, enumerated
 values, quoted paths, and package/SDK completion without native mutations.
 
 A bash port of the `Shmuelie.Utilities` PowerShell module. Cross-platform

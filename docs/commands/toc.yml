@@ -1,0 +1,16 @@
+- name: Overview
+  href: index.md
+- name: Git
+  href: git.md
+- name: Copilot CLI
+  href: copilot.md
+- name: Dev Tunnels
+  href: devtunnel.md
+- name: Node.js
+  href: node.md
+- name: .NET SDK
+  href: dotnet-sdk.md
+- name: Package Updates
+  href: packages.md
+- name: Utilities
+  href: utilities.md

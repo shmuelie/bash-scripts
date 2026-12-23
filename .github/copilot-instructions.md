@@ -33,7 +33,7 @@ global git identity must be set. CI (`.github/workflows/ci.yml`) runs
   stateful JSONL reordering. Keep it **Node v12 compatible** (no `??`, `?.`,
   `||=`, `crypto.randomUUID`, or `fs.cpSync` — helpers `uuidv4`/`copyRecursive`
   exist for the last two).
-- `completions/` bash+zsh completion; `docs/<area>.md` per-module reference.
+- `completions/` bash+zsh completion; `docs/` DocFX site (`docs/guides/` guides, `docs/commands/<area>.md` per-module references).
 
 ## Conventions (specific to this repo)
 
@@ -76,8 +76,8 @@ global git identity must be set. CI (`.github/workflows/ci.yml`) runs
 ## Contribution notes
 
 - Add a command: new `bin/<area>-<verb>`, `chmod +x`, shared logic in `lib/`,
-  a bats test in `test/<area>.bats`, update the `docs/<area>.md` table and the
-  `[Unreleased]` section of `CHANGELOG.md` (scan enforces `[Unreleased]`).
+  a bats test in `test/<area>.bats`, update the `docs/commands/<area>.md` table
+  and the `[Unreleased]` section of `CHANGELOG.md` (scan enforces `[Unreleased]`).
 - This repo is public-distribution: no internal endpoints, org-specific systems,
   or credentials (`build/scan.sh` enforces forbidden markers). Prefer flags and
   env vars over hardcoded hosts/feeds.

@@ -15,7 +15,7 @@ Usage: package-update [--provider NAME] [--exclude-provider NAME] [options]
 Providers: npm, pip, dotnet, uv, vscode, psresource
   Default: all integrations (unavailable integrations are reported as skipped).
   Repeat --provider or --exclude-provider to select several providers.
-  --options JSON       Provider options; see docs/packages.md.
+  --options JSON       Provider options; see docs/commands/packages.md.
   --dry-run, --whatif  Read-only discovery; no update calls.
   --confirm            Ask on the terminal for each target (fail if unavailable).
   --stop-on-failure    Stop after the first failed provider or target.
@@ -42,7 +42,7 @@ while [[ $# -gt 0 ]]; do
 done
 require_cmd jq
 jq -e -f "$_SHM_ROOT/lib/packages/options.jq" <<< "$provider_options" >/dev/null ||
-    die 'Invalid provider options (see docs/packages.md).'
+    die 'Invalid provider options (see docs/commands/packages.md).'
 while IFS= read -r profile; do
     package_validate_profile "$profile"
 done < <(jq -r '.vscode.profiles // [] | .[]' <<< "$provider_options")

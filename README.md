@@ -1,8 +1,9 @@
 # bash-scripts
 
 [![Validate scripts](https://github.com/shmuelie/bash-scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/shmuelie/bash-scripts/actions/workflows/ci.yml)
+[![Deploy documentation](https://github.com/shmuelie/bash-scripts/actions/workflows/pages.yml/badge.svg)](https://shmuelie.github.io/bash-scripts/)
 
-A bash port of the [Shmuelie PowerShell modules](https://github.com/shmuelie/powershell-modules).
+A bash port of the [Shmuelie PowerShell modules](https://github.com/shmuelie/powershell-modules). Full documentation is published at **[shmuelie.github.io/bash-scripts](https://shmuelie.github.io/bash-scripts/)**.
 
 The PowerShell project ships modules for Git, GitHub Copilot CLI, Node.js,
 general utilities, declarative setup, Visual Studio, and Windows tooling. This
@@ -71,7 +72,7 @@ export PATH="/path/to/bash-scripts/bin:$PATH"
 
 ## Shell completion
 
-The installer activates [Bash and zsh completion](docs/completions.md) for all
+The installer activates [Bash and zsh completion](docs/guides/completions.md) for all
 61 public commands, including subcommands, supported flags, enumerated values,
 quoted paths, and locally scoped Git/Copilot identifiers. Open a new shell
 after installing, or source the configured rc file. Static completion makes no
@@ -87,17 +88,17 @@ commands, scope rules, and intentional dynamic-discovery limitations.
 
 | Area | Status | Focus |
 |---|---|---|
-| [Git](docs/git.md) | Ported | Branches, tags, stashes, literal restoration, worktrees, bulk updates, repo layout, status, multi-account sync, completion |
-| [Copilot](docs/copilot.md) | Ported | Copilot CLI launcher, filtered sessions, selector callbacks, lossless merges, plugins, marketplaces, MCP |
-| [Dev tunnels](docs/devtunnel.md) | Ported | Accounts, tunnel/port/access management, foreground hosting/connections, tokens and diagnostics |
-| [Node](docs/node.md) | Ported | Node/nvm versions, npm packages, Azure DevOps npm credentials |
-| [Utilities](docs/utilities.md) | Ported | .NET, Python, VS Code, terminal, services, diagnostics |
-| [Package updates](docs/packages.md) | Ported | Provider-neutral updates for npm, pip, .NET tools, uv, VS Code, and configured PowerShell resources |
+| [Git](docs/commands/git.md) | Ported | Branches, tags, stashes, literal restoration, worktrees, bulk updates, repo layout, status, multi-account sync, completion |
+| [Copilot](docs/commands/copilot.md) | Ported | Copilot CLI launcher, filtered sessions, selector callbacks, lossless merges, plugins, marketplaces, MCP |
+| [Dev tunnels](docs/commands/devtunnel.md) | Ported | Accounts, tunnel/port/access management, foreground hosting/connections, tokens and diagnostics |
+| [Node](docs/commands/node.md) | Ported | Node/nvm versions, npm packages, Azure DevOps npm credentials |
+| [Utilities](docs/commands/utilities.md) | Ported | .NET, Python, VS Code, terminal, services, diagnostics |
+| [Package updates](docs/commands/packages.md) | Ported | Provider-neutral updates for npm, pip, .NET tools, uv, VS Code, and configured PowerShell resources |
 
-Declarative machine setup is available through [`dev-setup`](docs/setup.md) for
+Declarative machine setup is available through [`dev-setup`](docs/guides/setup.md) for
 symlinks, Copilot plugins/marketplaces, and uv tools.
 
-[`dotnet-sdk-install`](docs/dotnet-sdk.md) installs verified Microsoft SDKs into
+[`dotnet-sdk-install`](docs/commands/dotnet-sdk.md) installs verified Microsoft SDKs into
 a user-local directory, without changing PATH by default. Package updates and
 SDK installation support read-only previews; missing optional integrations are
 never installed automatically.

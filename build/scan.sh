@@ -26,17 +26,19 @@ forbidden=(
 )
 
 mapfile -t scan_files < <(
-    find bin lib completions build test -type f 2>/dev/null | grep -v '^build/scan.sh$'
-    find . -maxdepth 1 -type f -name '*.md' 2>/dev/null
-    find docs -type f -name '*.md' 2>/dev/null
+    { find bin lib completions build test -type f 2>/dev/null || true; } | grep -v '^build/scan.sh$' || true
+    find . -maxdepth 1 -type f -name '*.md' 2>/dev/null || true
+    find docs -path 'docs/_site' -prune -o -type f -name '*.md' -print 2>/dev/null || true
 )
 
-for marker in "${forbidden[@]}"; do
-    if matches="$(grep -rInF -- "$marker" "${scan_files[@]}" 2>/dev/null)"; then
-        err "forbidden marker '$marker' found:"
-        printf '%s\n' "$matches" >&2
-    fi
-done
+if [[ ${#scan_files[@]} -gt 0 ]]; then
+    for marker in "${forbidden[@]}"; do
+        if matches="$(grep -InF -- "$marker" "${scan_files[@]}" 2>/dev/null)"; then
+            err "forbidden marker '$marker' found:"
+            printf '%s\n' "$matches" >&2
+        fi
+    done
+fi
 
 # --- Broken local Markdown links -------------------------------------------
 check_md_links() {
@@ -57,7 +59,7 @@ check_md_links() {
 
 while IFS= read -r md; do
     check_md_links "$md"
-done < <(find . -maxdepth 1 -name '*.md'; find docs -name '*.md' 2>/dev/null)
+done < <(find . -maxdepth 1 -name '*.md'; find docs -path 'docs/_site' -prune -o -type f -name '*.md' -print 2>/dev/null)
 
 # --- CHANGELOG [Unreleased] section ----------------------------------------
 if [[ -f CHANGELOG.md ]] && ! grep -qE '^##[[:space:]]*\[Unreleased\]' CHANGELOG.md; then

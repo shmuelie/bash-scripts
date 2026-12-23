@@ -1,0 +1,8 @@
+- name: Overview
+  href: index.md
+- name: Getting Started
+  href: getting-started.md
+- name: Shell Completion
+  href: completions.md
+- name: Declarative Setup
+  href: setup.md

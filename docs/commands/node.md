@@ -1,6 +1,11 @@
+---
+title: Node.js Commands
+description: Bash port of Shmuelie.Node targeting nvm.sh for Node version/alias management, global npm package updates, and Azure DevOps npm credentials.
+---
+
 # Node commands
 
-See [shell completion](completions.md) for operation-specific Bash/zsh flags
+See [shell completion](../guides/completions.md) for operation-specific Bash/zsh flags
 and values. Completion does not source `nvm.sh` or query remote version catalogs.
 
 A bash port of the `Shmuelie.Node` PowerShell module, re-targeted from

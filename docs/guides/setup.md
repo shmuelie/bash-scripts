@@ -1,3 +1,8 @@
+---
+title: Declarative Setup
+description: Check and apply versioned dev-setup JSON manifests for symlinks, Copilot plugins and marketplaces, and uv tools.
+---
+
 # Declarative setup
 
 `dev-setup` checks or applies a versioned JSON description of portable
