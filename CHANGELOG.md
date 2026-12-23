@@ -43,6 +43,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   adds `--force` to replace existing non-directory files/unrelated symlinks
   safely via `ln -sfn`, and ensures a trailing newline before appending its RC
   marker block.
+- `lib/copilot/session-maintenance.js` now writes `events.jsonl` and
+  `rewind-snapshots/index.json` atomically via same-directory temp files +
+  rename and preserves existing `.bak` backups using numbered `.bak.<n>` files
+  on subsequent runs.
+- `lib/copilot/workspace-yaml.sh` now restricts key lookups and mutations to
+  top-level indentation so nested YAML keys are never matched or overwritten.
+- `copilot-mcp add --transport stdio` now preserves empty `--arg ''` values
+  instead of dropping them.
 
 ## [0.5.0] - 2026-12-23
 

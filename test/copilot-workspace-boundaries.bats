@@ -118,3 +118,13 @@ from pathlib import Path
 assert Path(sys.argv[1]).read_bytes() == b'\tname: |-\r\t\tfirst\r\t\t\r\t\tbranch: fake\r\tbranch: main\r\tsummary: "Short"'
 PY
 }
+
+@test "nested mapping keys do not shadow or get overwritten by top-level reads and mutations" {
+    printf 'context:\n  name: nested\n  branch: nested-branch\nname: session\n' > "$WS"
+    [ "$(workspace_yaml_get "$WS" name)" = session ]
+    ! workspace_yaml_has "$WS" branch
+    workspace_yaml_set_strings "$WS" name updated branch main
+    [ "$(workspace_yaml_get "$WS" name)" = updated ]
+    [ "$(workspace_yaml_get "$WS" branch)" = main ]
+    [ "$(cat "$WS")" = $'context:\n  name: nested\n  branch: nested-branch\nname: "updated"\nbranch: "main"' ]
+}

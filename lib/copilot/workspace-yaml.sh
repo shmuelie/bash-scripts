@@ -95,6 +95,14 @@ _workspace_yaml_load() {
         text="${text:${#ending}}"
         _WS_LINES+=("$line"); _WS_ENDINGS+=("$ending")
     done
+    _WS_ROOT_INDENT=''
+    local _ws_i
+    for ((_ws_i = 0; _ws_i < ${#_WS_LINES[@]}; _ws_i++)); do
+        if [[ "${_WS_LINES[_ws_i]}" =~ ^([[:blank:]]*)([A-Za-z0-9_]+)[[:blank:]]*: ]]; then
+            _WS_ROOT_INDENT="${BASH_REMATCH[1]}"
+            break
+        fi
+    done
 }
 
 # Shared boundary used by lookup, decoding, and replacement.
@@ -102,6 +110,7 @@ _workspace_yaml_mapping() {
     local index="$1"
     [[ "${_WS_LINES[index]}" =~ ^([[:blank:]]*)([A-Za-z0-9_]+)[[:blank:]]*:[[:blank:]]*(.*)$ ]] || return 1
     _WS_INDENT="${BASH_REMATCH[1]}"
+    [[ "$_WS_INDENT" == "$_WS_ROOT_INDENT" ]] || return 1
     _WS_KEY="${BASH_REMATCH[2]}"
     _WS_VALUE="${BASH_REMATCH[3]}"
     _WS_END=$((index + 1))
@@ -146,7 +155,7 @@ _workspace_yaml_find() {
 workspace_yaml_has() {
     [[ -f "$1" ]] || return 1
     local -a _WS_LINES=() _WS_ENDINGS=()
-    local _WS_INDEX _WS_INDENT _WS_KEY _WS_VALUE _WS_END _WS_BLOCK
+    local _WS_INDEX _WS_INDENT _WS_ROOT_INDENT _WS_KEY _WS_VALUE _WS_END _WS_BLOCK
     _workspace_yaml_load "$1"
     _workspace_yaml_find "$2"
 }
@@ -156,7 +165,7 @@ workspace_yaml_get() {
     [[ -f "$file" ]] || return 0
 
     local -a _WS_LINES=() _WS_ENDINGS=()
-    local _WS_INDEX _WS_INDENT _WS_KEY _WS_VALUE _WS_END _WS_BLOCK
+    local _WS_INDEX _WS_INDENT _WS_ROOT_INDENT _WS_KEY _WS_VALUE _WS_END _WS_BLOCK
     _workspace_yaml_load "$file"
     _workspace_yaml_find "$key" || return 0
     local -a lines=("${_WS_LINES[@]}")
@@ -291,7 +300,7 @@ _workspace_yaml_set() {
     local output="${file}.shm.$$.$RANDOM"
     (set -o noclobber; : > "$output") || return 1
     local -a _WS_LINES=() _WS_ENDINGS=()
-    local _WS_INDEX _WS_INDENT _WS_KEY _WS_VALUE _WS_END _WS_BLOCK
+    local _WS_INDEX _WS_INDENT _WS_ROOT_INDENT _WS_KEY _WS_VALUE _WS_END _WS_BLOCK
     _workspace_yaml_load "$file"
     local line existing replacement replacement_ending ending=$'\n'
     for ending in "${_WS_ENDINGS[@]}"; do [[ -z "$ending" ]] || break; done

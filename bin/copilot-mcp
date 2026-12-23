@@ -256,7 +256,9 @@ case "$cmd" in
         if [[ "$transport" == "stdio" ]]; then
             add_args+=(--)
             [[ -n "$command" ]] && add_args+=("$command")
-            for a in "${args[@]:-}"; do [[ -n "$a" ]] && add_args+=("$a"); done
+            if (( ${#args[@]} > 0 )); then
+                add_args+=("${args[@]}")
+            fi
         else
             [[ -n "$url" ]] && add_args+=("$url")
         fi
