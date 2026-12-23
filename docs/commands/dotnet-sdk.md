@@ -1,3 +1,8 @@
+---
+title: .NET SDK Installation
+description: Verified user-local Microsoft .NET SDK installation via dotnet-sdk-install without implicit PATH or system package-manager mutations.
+---
+
 # User-local .NET SDK installation
 
 `dotnet-sdk-install` ports `Install-DotNetSdk` from `Shmuelie.DotNet`. It uses

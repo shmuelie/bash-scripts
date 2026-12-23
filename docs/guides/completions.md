@@ -1,3 +1,8 @@
+---
+title: Shell Completion
+description: Static Bash and zsh completion setup, option contracts, scope rules, and dynamic-discovery limits for all bash-scripts commands.
+---
+
 # Shell completion
 
 All 61 public commands in `bin/` have Bash and zsh registrations. Completion

@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added a DocFX documentation site (`docs/docfx.json`, `modern` template with
+  custom `docs/template/` overlay, `assets/` icon/social-preview set, pinned
+  `.config/dotnet-tools.json`, and least-privilege `.github/workflows/pages.yml`
+  CI/CD) published to GitHub Pages, organizing documentation into
+  `docs/guides/` and `docs/commands/` and surfacing `CHANGELOG.md`.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

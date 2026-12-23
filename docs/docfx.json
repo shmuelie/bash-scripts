@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "build": {
+    "content": [
+      {
+        "files": [
+          "**/*.md",
+          "**/toc.yml"
+        ],
+        "exclude": [
+          "_site/**"
+        ]
+      },
+      {
+        "src": "..",
+        "files": [
+          "CHANGELOG.md"
+        ]
+      }
+    ],
+    "resource": [
+      {
+        "src": "../assets",
+        "files": [
+          "logo.svg",
+          "favicon.svg",
+          "favicon.ico",
+          "apple-touch-icon.png",
+          "social-preview.png"
+        ],
+        "dest": "images"
+      },
+      {
+        "files": [
+          "robots.txt"
+        ]
+      }
+    ],
+    "sitemap": {
+      "baseUrl": "https://shmuelie.github.io/bash-scripts/",
+      "priority": 0.5,
+      "changefreq": "weekly"
+    },
+    "output": "_site",
+    "template": [
+      "default",
+      "modern",
+      "template"
+    ],
+    "globalMetadata": {
+      "_appName": "bash-scripts",
+      "_appTitle": "bash-scripts",
+      "_appLogoPath": "images/logo.svg",
+      "_appFaviconPath": "images/favicon.ico",
+      "_appFooter": "MIT License · Shmueli Englard · <a href=\"https://github.com/shmuelie/bash-scripts\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>",
+      "_siteBaseUrl": "https://shmuelie.github.io/bash-scripts/",
+      "_defaultDescription": "Portable Bash ports of Shmuelie PowerShell modules for Git, GitHub Copilot CLI, Dev Tunnels, Node.js, .NET SDK, and Linux/WSL developer tooling.",
+      "_socialImagePath": "images/social-preview.png",
+      "_socialImageAlt": "bash-scripts — Portable Bash workflows for Linux & WSL",
+      "_enableSearch": true,
+      "_enableNewTab": true,
+      "_disableContribution": false,
+      "_gitContribute": {
+        "repo": "https://github.com/shmuelie/bash-scripts",
+        "branch": "main"
+      },
+      "_gitUrlPattern": "github"
+    }
+  }
+}

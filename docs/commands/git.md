@@ -1,3 +1,8 @@
+---
+title: Git Commands
+description: Bash port of Shmuelie.Git for repository layout, worktree workflows, branch/tag/stash management, status segments, and multi-account sync.
+---
+
 # Git commands
 
 A bash port of the `Shmuelie.Git` PowerShell module. Every command is an
@@ -101,7 +106,7 @@ repository.
 
 ## Completion
 
-See the [shared completion reference](completions.md) for all-command coverage,
+See the [shared completion reference](../guides/completions.md) for all-command coverage,
 installer activation, manual Bash/zsh setup, and safe discovery boundaries.
 
 `completions/bash/shm-git-completion.bash` and

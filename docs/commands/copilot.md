@@ -1,3 +1,8 @@
+---
+title: Copilot CLI Commands
+description: Bash port of Shmuelie.Copilot for start-copilot, launch plans, OSC 9;4 terminal progress, session management, merges, plugins, marketplaces, and MCP servers.
+---
+
 # Copilot commands
 
 A bash port of the `Shmuelie.Copilot` PowerShell module. Wraps the public
@@ -6,7 +11,7 @@ executable in `bin/`.
 
 ## Commands
 
-All commands support [Bash and zsh completion](completions.md). Session
+All commands support [Bash and zsh completion](../guides/completions.md). Session
 identifier completion reuses canonical scope and metadata filters, including
 worktree-move identity, without launching a picker or the native CLI.
 

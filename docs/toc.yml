@@ -1,0 +1,8 @@
+- name: Home
+  href: index.md
+- name: Guides
+  href: guides/
+- name: Commands
+  href: commands/
+- name: Changelog
+  href: ../CHANGELOG.md

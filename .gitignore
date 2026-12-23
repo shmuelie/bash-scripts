@@ -1,3 +1,5 @@
 *.tmp
 *.log
 .DS_Store
+_site/
+docs/_site/

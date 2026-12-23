@@ -1,3 +1,8 @@
+---
+title: Dev Tunnels
+description: Bash port of Shmuelie.DevTunnel wrapping Microsoft devtunnel CLI for accounts, tunnels, ports, access control, hosting, tokens, and diagnostics.
+---
+
 # Dev tunnels
 
 `dev-tunnel` is a Bash-facing port of `Shmuelie.DevTunnel`, wrapping Microsoft's

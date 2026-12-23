@@ -1,3 +1,8 @@
+---
+title: Aggregate Package Updates
+description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, and PowerShell resources.
+---
+
 # Aggregate package updates
 
 `package-update` ports the provider-neutral `Shmuelie.PackageManagement` contract.

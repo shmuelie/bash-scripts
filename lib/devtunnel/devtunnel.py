@@ -77,7 +77,7 @@ def parser():
     root = argparse.ArgumentParser(
         prog="dev-tunnel",
         description="Wrap devtunnel 1.0.2115/compatible 1.x. Management returns CLI JSON; foreground commands stream text.",
-        epilog="No implicit install or login. See docs/devtunnel.md for mappings, access safety, and workflows.",
+        epilog="No implicit install or login. See docs/commands/devtunnel.md for mappings, access safety, and workflows.",
         allow_abbrev=False)
     commands = root.add_subparsers(dest="command", required=True)
 
