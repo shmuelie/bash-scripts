@@ -9,8 +9,8 @@ All 61 public commands in `bin/` have Bash and zsh registrations. Completion
 uses shared, static command contracts in `lib/completion.sh`, not native help
 output. It suggests only supported options for the selected operation; for
 example, `copilot-mcp list` offers `--json`, but not `--dry-run` or
-`--transport`. Commands without argument interfaces (`is-elevated` and
-`reset-terminal`) intentionally return no candidates.
+`--transport`. Commands without argument interfaces (`is-elevated`,
+`is-ssh-session`, and `reset-terminal`) intentionally return no candidates.
 
 ## Installation and activation
 
@@ -86,7 +86,7 @@ where the command actually accepts them.
 | `dotnet-sdk-install`, `repair-global-json` | SDK architecture `auto`/`amd64`/`x64`/`x86`/`arm64`/`arm`/`s390x`/`ppc64le`/`riscv64`, quality `daily`/`preview`/`GA`, channel aliases `LTS`/`STS`, and install directories. Numeric versions/channels remain free-form. |
 | `vscode-ext`, `start-vscode`, `vscode-chat` | Extension `list`/`install`/`uninstall`/`update`, `.vsix` files, profile/category values, forwarded documented editor flags, editor paths and chat `--add-file` paths. |
 | `dev-setup`, `installed-apps`, `ado-npm-token` | Setup `check`/`apply` and JSON config files; application sources `dpkg`/`rpm`/`flatpak`/`snap`; token command's supported options. |
-| `perf-record`, `service-process`, `terminal-config`, `format-duration`, `in-location`, `is-elevated`, `reset-terminal` | Recording `start`/`stop` and output files; service/output/format flags; `in-location`'s directory operand. No fabricated service names or no-argument command options. |
+| `perf-record`, `service-process`, `terminal-config`, `format-duration`, `in-location`, `is-elevated`, `is-ssh-session`, `reset-terminal` | Recording `start`/`stop` and output files; service/output/format flags; `in-location`'s directory operand. No fabricated service names or no-argument command options. |
 
 Worktree creation includes `--stay-in-directory` to opt out of the interactive
 navigation wrappers and `--confirm` for explicit creation approval. Executables

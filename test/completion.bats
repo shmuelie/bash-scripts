@@ -93,7 +93,7 @@ EOF
             complete -p "$cmd" >/dev/null || exit 1
             COMP_WORDS=("$cmd" --); COMP_CWORD=1; _shm_git_complete
             case "$cmd" in
-                in-location|is-elevated|reset-terminal) ((${#COMPREPLY[@]} == 0)) || exit 2 ;;
+                in-location|is-elevated|is-ssh-session|reset-terminal) ((${#COMPREPLY[@]} == 0)) || exit 2 ;;
                 *) [[ " ${COMPREPLY[*]} " == *" --help "* ]] || exit 3 ;;
             esac
         done
@@ -224,6 +224,8 @@ EOF
         complete_for "$shell" git-worktree-remove --
         has_candidate --delete-branch=false
         complete_for "$shell" is-elevated --
+        [ -z "$output" ]
+        complete_for "$shell" is-ssh-session --
         [ -z "$output" ]
     done
     no_native_calls
