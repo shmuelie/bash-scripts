@@ -401,3 +401,73 @@ EOF
     run grep -F "zstyle ':completion:*:*:git-worktree-*:*'" "$REPO_ROOT/completions/zsh/shm-git-completion.zsh"
     [ "$status" -eq 0 ]
 }
+
+@test "explicit bare repositories work when safe.bareRepository=explicit is set" {
+    repo="$(clone_layout)"
+    local bare="$WORK/upstream.git"
+    git -C "$repo" tag -a -m 'release tag' v1.0
+    git -C "$repo" push -q origin v1.0
+    git -C "$repo" branch merged-topic
+    git -C "$repo" push -q origin merged-topic
+
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+        run git-worktree-list --path "$bare" --json
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s' "$output" | jq -r '.[0].bare')" = true ]
+
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+        run git-branch-list -C "$bare" --json
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" | jq -e 'any(.[]; .branch == "main")' >/dev/null
+
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+        run git-tag-list -C "$bare" --json
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" | jq -e 'any(.[]; .name == "v1.0")' >/dev/null
+
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+        run git-config-set -C "$bare" test.bareKey bareValue
+    [ "$status" -eq 0 ]
+    [ "$(git --git-dir="$bare" config --local --get test.bareKey)" = bareValue ]
+
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+        run git-branch-remove -C "$bare" merged-topic
+    [ "$status" -eq 0 ]
+    ! git --git-dir="$bare" show-ref --verify --quiet refs/heads/merged-topic
+}
+
+@test "git-worktree-update preserves staged vs unstaged state when auto-stashing" {
+    repo="$(clone_layout)"
+    local other="$WORK/other"
+    git clone -q "$WORK/upstream.git" "$other"
+    printf 'upstream change\n' > "$other/upstream.txt"
+    git -C "$other" add upstream.txt
+    git -C "$other" commit -qm 'upstream commit'
+    git -C "$other" push -q origin main
+
+    printf 'base\nstaged\n' > "$repo/README.md"
+    git -C "$repo" add README.md
+    printf 'base\nstaged\nunstaged\n' > "$repo/README.md"
+
+    run git-worktree-update --path "$repo" --no-github-account-resolve --json
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s' "$output" | jq -r '.[0].status')" = Updated ]
+    [ "$(git -C "$repo" diff --cached -- README.md | grep -c '^+staged$')" -eq 1 ]
+    [ "$(git -C "$repo" diff -- README.md | grep -c '^+unstaged$')" -eq 1 ]
+    [ -z "$(git -C "$repo" stash list)" ]
+}
+
+@test "git_worktrees decodes C-quoted and special-character worktree paths" {
+    repo="$(clone_layout)"
+    local special="$WORK/wt"$'\t'"quote\"and\\é"
+    git -C "$repo" branch feature/special
+    git -C "$repo" worktree add -q "$special" feature/special
+
+    run git-worktree-list --path "$repo" --json
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" | jq -e --arg p "$special" 'any(.[]; .path == $p and .branch == "feature/special")' >/dev/null
+
+    run bash -c 'source "$1/lib/common.sh"; source "$1/lib/git/git-common.sh"; _git_unquote_c_string "\"/tmp/a\\tb\\\\c\\\"d\\303\\251\""' _ "$REPO_ROOT"
+    [ "$status" -eq 0 ]
+    [ "$output" = $'/tmp/a\tb\\c"dé' ]
+}

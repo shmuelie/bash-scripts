@@ -16,6 +16,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `dotnet-tool install` no longer pipes `parse_tool_list` directly into
+  `grep -q`, fixing a `pipefail` SIGPIPE race (`SC2337` on ShellCheck 0.12+).
+- Hardened `.github/workflows/ci.yml` with explicit `permissions: contents: read`,
+  SHA-pinned `actions/checkout`, and `persist-credentials: false`.
+- Isolated `PATH` in `test/devtunnel.bats` missing-CLI tests and made
+  `test/node-utils.bats` `is-elevated` assertions aware of root execution.
+- Git bare-repository commands (`git-worktree-list`, `git-branch-list`,
+  `git-branch-remove`, `git-tag-list`, `git-config-set`) now pass `--git-dir`
+  for explicit bare repositories so they work with `safe.bareRepository=explicit`.
+- `git_restore_owned_stash` (used by `git-worktree-update`) now applies stashes
+  with `--index`, preserving staged vs. unstaged state and retaining the stash
+  if index restoration fails.
+- `git_worktrees` now parses `git worktree list --porcelain -z` and decodes
+  Git C-quoted paths and reasons so worktrees with special characters resolve
+  reliably.
+- `perf-record` now stores state in a private mode-`0700` per-user directory,
+  refuses symlinked state paths, verifies recorded PID start time and `perf`
+  identity before signaling, surfaces immediate startup failures, and verifies
+  output creation on `stop`.
+- `copilot-marketplace remove`, `dotnet-tool uninstall`, and `vscode-ext uninstall`
+  now parse `--dry-run`/`--whatif` in any argument position and reject unknown
+  flags or extra operands instead of silently executing the removal.
 - `install.sh` now checks for conflicting targets in `--prefix` before creating
   any symlinks, refuses directory targets (avoiding misplaced nested links),
   adds `--force` to replace existing non-directory files/unrelated symlinks

@@ -24,6 +24,6 @@ git_literal_branch() {
     [[ -n "$branch" && "$branch" != -* && "$branch" != refs/* &&
         "$branch" != HEAD && "$branch" != @ ]] ||
         die "Expected a literal branch name, not an option or revision: '$branch'."
-    git -C "$repo" check-ref-format "refs/heads/$branch" ||
+    git_in_repo "$repo" check-ref-format "refs/heads/$branch" ||
         die "Invalid branch name: '$branch'."
 }
