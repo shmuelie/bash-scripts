@@ -112,3 +112,56 @@ teardown() { rm -rf "$WORK"; }
     # The newly pulled command is now symlinked.
     [ -L "$PREFIX/brand-new-cmd" ]
 }
+
+@test "symlink install refuses to overwrite existing unrelated files unless --force is passed" {
+    mkdir -p "$PREFIX"
+    printf '#!/usr/bin/env bash\necho custom\n' > "$PREFIX/git-sync"
+    chmod +x "$PREFIX/git-sync"
+
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"--force"* ]]
+    # Pre-flight failure leaves the original file untouched and installs no partial links.
+    [ -f "$PREFIX/git-sync" ] && [ ! -L "$PREFIX/git-sync" ]
+    [ "$(find "$PREFIX" -maxdepth 1 -type l | wc -l)" -eq 0 ]
+    [ ! -e "$RC" ]
+
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC" --force
+    [ "$status" -eq 0 ]
+    [ -L "$PREFIX/git-sync" ]
+}
+
+@test "symlink install refuses directory targets even with --force and handles directory symlinks safely" {
+    mkdir -p "$PREFIX/git-sync"
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC" --force
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Existing directory"* ]]
+    [ ! -e "$PREFIX/git-sync/git-sync" ]
+    [ "$(find "$PREFIX" -maxdepth 1 -type l | wc -l)" -eq 0 ]
+
+    rmdir "$PREFIX/git-sync"
+    mkdir -p "$WORK/real-dir"
+    ln -s "$WORK/real-dir" "$PREFIX/git-sync"
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC" --force
+    [ "$status" -eq 0 ]
+    [ -L "$PREFIX/git-sync" ]
+    [ "$(readlink -f "$PREFIX/git-sync")" = "$(readlink -f "$REPO_ROOT/bin/git-sync")" ]
+    [ ! -e "$WORK/real-dir/git-sync" ]
+}
+
+@test "rc file without trailing newline preserves last line across install, reinstall, and uninstall" {
+    printf 'export EXAMPLE=1' > "$RC"
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC"
+    [ "$status" -eq 0 ]
+    [ "$(head -n 1 "$RC")" = "export EXAMPLE=1" ]
+    [ "$(grep -cF '# >>> bash-scripts >>>' "$RC")" -eq 1 ]
+
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC"
+    [ "$status" -eq 0 ]
+    [ "$(grep -cF '# >>> bash-scripts >>>' "$RC")" -eq 1 ]
+
+    run "$REPO_ROOT/install.sh" --method symlink --prefix "$PREFIX" --rc "$RC" --uninstall
+    [ "$status" -eq 0 ]
+    ! grep -qF 'bash-scripts' "$RC"
+    [ "$(cat "$RC")" = "export EXAMPLE=1" ]
+}

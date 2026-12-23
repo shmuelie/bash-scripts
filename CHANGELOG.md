@@ -38,6 +38,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `copilot-marketplace remove`, `dotnet-tool uninstall`, and `vscode-ext uninstall`
   now parse `--dry-run`/`--whatif` in any argument position and reject unknown
   flags or extra operands instead of silently executing the removal.
+- `install.sh` now checks for conflicting targets in `--prefix` before creating
+  any symlinks, refuses directory targets (avoiding misplaced nested links),
+  adds `--force` to replace existing non-directory files/unrelated symlinks
+  safely via `ln -sfn`, and ensures a trailing newline before appending its RC
+  marker block.
 
 ## [0.5.0] - 2026-12-23
 

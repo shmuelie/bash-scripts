@@ -24,6 +24,7 @@ do_completions=1
 do_worktree_navigation=1
 uninstall=0
 update=0
+force=0
 rc_override=''
 install_deps=0
 deps_tier='required'
@@ -46,6 +47,8 @@ Options:
   --no-completions        Do not wire up shell completions.
   --no-worktree-navigation
                           Do not enable interactive worktree navigation wrappers.
+  --force                 Overwrite existing non-directory files or unrelated
+                          symlinks in --prefix.
   --update                git pull the repo, then refresh the install.
   --uninstall             Remove symlinks and the rc block this installer added.
   --install-deps          Opt in to package-manager dependency installation.
@@ -63,6 +66,7 @@ while [[ $# -gt 0 ]]; do
         --rc) rc_override="$2"; shift 2 ;;
         --no-completions) do_completions=0; shift ;;
         --no-worktree-navigation) do_worktree_navigation=0; shift ;;
+        --force) force=1; shift ;;
         --update) update=1; shift ;;
         --uninstall) uninstall=1; shift ;;
         --install-deps) install_deps=1; shift ;;
@@ -87,6 +91,7 @@ done
 [[ "$uninstall" == "0" || "$install_deps" == "0" ]] ||
     die 'Use --uninstall or --install-deps, not both.'
 [[ "$update" == "1" && "$uninstall" == "1" ]] && die "Use --update or --uninstall, not both."
+[[ "$force" == "1" && "$uninstall" == "1" ]] && die "Use --force or --uninstall, not both."
 
 # --- Locate the repo, bootstrapping via git clone when piped from curl -------
 resolve_repo() {
@@ -117,6 +122,7 @@ if ! REPO="$(resolve_repo)"; then
     [[ "$do_worktree_navigation" == "0" ]] && reexec+=(--no-worktree-navigation)
     [[ "$uninstall" == "1" ]] && reexec+=(--uninstall)
     [[ "$update" == "1" ]] && reexec+=(--update)
+    [[ "$force" == "1" ]] && reexec+=(--force)
     [[ "$install_deps" == "1" ]] && reexec+=(--install-deps --deps "$deps_tier")
     [[ "$dry_run" == "1" ]] && reexec+=(--dry-run)
     [[ -n "$rc_override" ]] && reexec+=(--rc "$rc_override")
@@ -161,6 +167,9 @@ remove_rc_block() {
 write_rc_block() {
     remove_rc_block
     mkdir -p "$(dirname "$RC")"
+    if [[ -s "$RC" && "$(tail -c 1 "$RC" | wc -l)" -eq 0 ]]; then
+        printf '\n' >> "$RC"
+    fi
     {
         printf '%s\n' "$MARK_BEGIN"
         cat
@@ -172,11 +181,39 @@ write_rc_block() {
 # --- Symlink management ------------------------------------------------------
 symlink_install() {
     mkdir -p "$prefix"
-    local count=0 f name
+    local count=0 f name target resolved_f resolved_t
+    local -a dir_conflicts=() file_conflicts=()
     for f in "$REPO"/bin/*; do
         [[ -f "$f" ]] || continue
         name="$(basename "$f")"
-        ln -sf "$f" "$prefix/$name"
+        target="$prefix/$name"
+        if [[ -e "$target" || -L "$target" ]]; then
+            resolved_f="$(readlink -f "$f")"
+            resolved_t="$(readlink -f "$target" 2>/dev/null || true)"
+            if [[ -L "$target" && "$resolved_t" == "$resolved_f" ]]; then
+                continue
+            elif [[ ! -L "$target" && -d "$target" ]]; then
+                dir_conflicts+=("$target")
+            elif [[ "$force" != "1" ]]; then
+                file_conflicts+=("$target")
+            fi
+        fi
+    done
+    if [[ ${#dir_conflicts[@]} -gt 0 || ${#file_conflicts[@]} -gt 0 ]]; then
+        if [[ ${#dir_conflicts[@]} -gt 0 ]]; then
+            printf 'Error: Existing directory conflicts with command symlink target(s):\n' >&2
+            printf '  %s\n' "${dir_conflicts[@]}" >&2
+        fi
+        if [[ ${#file_conflicts[@]} -gt 0 ]]; then
+            printf 'Error: Existing non-repo file(s) would be overwritten (pass --force to replace):\n' >&2
+            printf '  %s\n' "${file_conflicts[@]}" >&2
+        fi
+        exit 1
+    fi
+    for f in "$REPO"/bin/*; do
+        [[ -f "$f" ]] || continue
+        name="$(basename "$f")"
+        ln -sfn "$f" "$prefix/$name"
         count=$((count + 1))
     done
     msg "Linked $count commands into $prefix"
