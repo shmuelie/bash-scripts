@@ -76,3 +76,21 @@ teardown() {
     [ "$status" -ne 0 ]
     [ ! -e "$CALLS" ]
 }
+
+@test "MCP add preserves empty --arg values for stdio servers" {
+    cat > "$WORK/bin/copilot" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "$CALLS.bin"
+printf '{"mcpServers":{}}\n' > "$COPILOT_HOME/mcp-config.json"
+EOF
+    chmod +x "$WORK/bin/copilot"
+
+    run copilot-mcp add demo --command printf --arg '' --arg x
+    [ "$status" -eq 0 ]
+    python3 - "$CALLS.bin" <<'PY'
+import sys
+with open(sys.argv[1], 'rb') as f:
+    argv = [a.decode() for a in f.read().split(b'\0')[:-1]]
+assert argv == ['mcp', 'add', '--transport', 'stdio', 'demo', '--', 'printf', '', 'x'], argv
+PY
+}

@@ -48,6 +48,7 @@ assert_repaired() {
         '{"type":"tool.execution_complete","id":"","data":{"toolCallId":"bad","model":"known"}}' \
         '{"type":"tool.execution_complete","id":"invalid","data":{"toolCallId":"bad","model":"unknown"}}'; do
         for position in before after; do
+            rm -f "$D/events.jsonl.bak"*
             fixture "$position" "$invalid"
             cp "$D/events.jsonl" "$WORK/original"
             run copilot-session-maintenance repair-events repair
@@ -60,6 +61,21 @@ assert_repaired() {
             cmp "$WORK/repaired" "$D/events.jsonl"
         done
     done
+}
+
+@test "repeated maintenance preserves initial .bak and writes numbered backups without leftover temp files" {
+    fixture before '{"type":"tool.execution_complete","id":"","data":{"toolCallId":"bad","model":"unknown"}}'
+    cp "$D/events.jsonl" "$WORK/first"
+    run copilot-session-maintenance repair-events repair
+    [ "$status" -eq 0 ]
+    cmp "$WORK/first" "$D/events.jsonl.bak"
+
+    cp "$D/events.jsonl" "$WORK/second"
+    run copilot-session-maintenance repair-events repair
+    [ "$status" -eq 0 ]
+    cmp "$WORK/first" "$D/events.jsonl.bak"
+    cmp "$WORK/second" "$D/events.jsonl.bak.1"
+    ! find "$D" -name '*.tmp.*' | grep -q .
 }
 
 @test "compress and merge use the same retained-array relocation indexes" {
