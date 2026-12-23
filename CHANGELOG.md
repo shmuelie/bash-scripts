@@ -14,6 +14,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CI/CD) published to GitHub Pages, organizing documentation into
   `docs/guides/` and `docs/commands/` and surfacing `CHANGELOG.md`.
 
+### Fixed
+
+- `install.sh` now checks for conflicting targets in `--prefix` before creating
+  any symlinks, refuses directory targets (avoiding misplaced nested links),
+  adds `--force` to replace existing non-directory files/unrelated symlinks
+  safely via `ln -sfn`, and ensures a trailing newline before appending its RC
+  marker block.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
