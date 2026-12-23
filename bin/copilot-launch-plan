@@ -30,15 +30,26 @@ build_launch_plan "${args[@]}" || exit $?
 
 if [[ "$want_json" == "1" ]]; then
     require_cmd jq
+    env_json='{}'
+    if [[ ${#COPILOT_ENV[@]} -gt 0 ]]; then
+        env_json="$({ printf '%s\0' "${COPILOT_ENV[@]}"; printf 'x'; } | jq -R -s \
+            'split("\u0000")[:-1] | map(index("=") as $i | { (.[0:$i]): .[$i+1:] }) | add // {}')"
+    fi
     { if [[ ${#COPILOT_ARGS[@]} -gt 0 ]]; then printf '%s\0' "${COPILOT_ARGS[@]}"; fi; printf 'x'; } | jq -R -s \
         --arg exe "$COPILOT_EXE" \
         --arg cwd "$COPILOT_CWD" \
         --argjson passthrough "$([[ "$COPILOT_PASSTHROUGH" == "1" ]] && echo true || echo false)" \
-        '{exe:$exe, cwd:$cwd, passthrough:$passthrough,
+        --argjson env "$env_json" \
+        '{exe:$exe, cwd:$cwd, passthrough:$passthrough, env:$env,
           args: (split("\u0000")[:-1])}'
 else
     printf 'Exe: %s\n' "$COPILOT_EXE"
     printf 'Passthrough: %s\n' "$([[ "$COPILOT_PASSTHROUGH" == "1" ]] && echo true || echo false)"
+    if [[ ${#COPILOT_ENV[@]} -gt 0 ]]; then
+        printf 'Env:'
+        copilot_preview_env
+        printf '\n'
+    fi
     printf 'Args:'
     copilot_preview_args
     printf '\n'

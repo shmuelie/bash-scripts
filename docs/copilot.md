@@ -80,6 +80,30 @@ after `--`. Eligible repositories do not opt in automatically. Remote export
 and remote MCP authentication are separate features. Plans, `--passthru`, and
 `--dry-run` use the same gated arguments as a real launch.
 
+### Terminal progress indicators (OSC 9;4)
+
+`start-copilot` and `copilot-launch-plan` support OSC `9;4` taskbar/tab progress
+indicators for Windows Terminal sessions over SSH/WSL and inside `tmux`:
+
+- **Default (`auto`)**: outside `tmux`, no environment override is added
+  (Copilot CLI uses `WT_SESSION` natively when set). Inside `tmux`, when
+  `COPILOT_MULTIPLEXER` is unset (or already `none`), the launch plan injects
+  `WT_SESSION` (preserving the shell or `tmux show-environment WT_SESSION`
+  value, else `1`) and `COPILOT_MULTIPLEXER=none` if either `WT_SESSION` is
+  present or the attached `tmux` client advertises `progressbar` in
+  `#{client_termfeatures}` with a generic `xterm*` identity (skipping non-WT
+  terminals such as Kitty, Ghostty, or WezTerm).
+- **Explicit overrides**: pass `--terminal-progress` (or set
+  `SHM_COPILOT_TERMINAL_PROGRESS=on`) to ensure `WT_SESSION` (and
+  `COPILOT_MULTIPLEXER=none` inside `tmux`, overriding any existing
+  `COPILOT_MULTIPLEXER`). Pass `--no-terminal-progress` (or
+  `SHM_COPILOT_TERMINAL_PROGRESS=off`) to disable launch environment overrides;
+  `--no-terminal-progress` always takes precedence.
+- **Launch plan visibility**: `copilot-launch-plan --json` includes an `env`
+  object (`{}` when no overrides apply), while `--passthru` and `--dry-run`
+  display active overrides before executing. Passthrough commands (`update` /
+  `help`) skip launch environment overrides.
+
 ### MCP autoConnect policy
 
 `start-copilot` reads the `autoConnect` field of each server in

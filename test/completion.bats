@@ -213,9 +213,13 @@ EOF
         ! has_candidate --dry-run
         complete_for "$shell" start-copilot --
         has_candidate --passthru
+        has_candidate --terminal-progress
+        has_candidate --no-terminal-progress
         ! has_candidate --json
         complete_for "$shell" copilot-launch-plan --
         has_candidate --json
+        has_candidate --terminal-progress
+        has_candidate --no-terminal-progress
         ! has_candidate --dry-run
         complete_for "$shell" git-worktree-remove --
         has_candidate --delete-branch=false

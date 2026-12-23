@@ -30,8 +30,9 @@ from `lib/utils/shell-integration.sh`.
 - `in-location` — runs a command in a directory and always returns, even on
   interrupt (`Invoke-InLocation`).
 - `repair-global-json` — sets `sdk.rollForward` to `disable` in `./global.json`.
-- `reset-terminal` — emits the DEC private-mode and kitty-keyboard reset
-  sequence (`Reset-TerminalModes`); no-ops when stdout is redirected.
+- `reset-terminal` — emits the DEC private-mode, kitty-keyboard, and OSC `9;4`
+  progress reset sequence (`Reset-TerminalModes`); no-ops when stdout is
+  redirected.
 - `dotnet-tool`, `pip-package`, `uv-package`, `vscode-ext` — tool management
   wrappers with `--json` output and `--dry-run` previews.
 - `format-duration` — compact elapsed-time formatting from seconds or

@@ -13,10 +13,11 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(sys.argv[1])
 MODE = sys.argv[2]
-RESET = b"\x1b[?2026;2004;1049;1006;1004;1003;1000l\x1b[=0u"
+RESET = b"\x1b[?2026;2004;1049;1006;1004;1003;1000l\x1b[=0u\x1b]9;4;0;0\x07"
 ENV = dict(os.environ, COPILOT_HOME=str(WORK / "home"),
            HOME=str(WORK / "home"), PATH=f"{WORK / 'bin'}:{ROOT / 'bin'}:{os.environ['PATH']}")
-ENV.pop("TMUX", None)
+for var in ("TMUX", "WT_SESSION", "COPILOT_MULTIPLEXER", "SHM_COPILOT_TERMINAL_PROGRESS"):
+    ENV.pop(var, None)
 LOG = WORK / "terminal-output"
 SOCKET = WORK / "tmux.sock"
 
@@ -60,21 +61,26 @@ try:
     tmux("set-option", "-t", "test", "automatic-rename-format", "#{pane_current_command}")
     tmux("pipe-pane", "-t", "test:0.0", f"cat > {shlex.quote(str(LOG))}")
     status = 7 if MODE in ("failure", "suspend-failure") else 0
+    extra_flags = " --terminal-progress" if MODE == "env-override" else ""
     command = (f"MOCK_EXIT={status} {shlex.quote(str(ROOT / 'bin/start-copilot'))} "
-               "--no-resume; printf 'WRAPPER_EXIT=%s\\n' \"$?\"")
+               f"--no-resume{extra_flags}; printf 'WRAPPER_EXIT=%s\\n' \"$?\"")
     tmux("send-keys", "-t", "test:0.0", command, "Enter")
-    wait_for(lambda: re.search(rb"MOCK_READY pid=(\d+) pgid=(\d+) foreground=(\d+) wrapper=(\d+)\r?\n", output()),
-             "native mock ready")
-    match = re.search(rb"MOCK_READY pid=(\d+) pgid=(\d+) foreground=(\d+) wrapper=(\d+)", output())
-    pid, pgid, foreground, wrapper = map(int, match.groups())
+    ready_re = rb"MOCK_READY pid=(\d+) pgid=(\d+) foreground=(\d+) wrapper=(\d+) wt=([^\r\n ]*) mux=([^\r\n ]*)\r?\n"
+    wait_for(lambda: re.search(ready_re, output()), "native mock ready")
+    match = re.search(ready_re, output())
+    pid, pgid, foreground, wrapper = map(int, match.groups()[:4])
+    wt_val, mux_val = match.group(5).decode(), match.group(6).decode()
     assert pid == pgid == foreground, (pid, pgid, foreground)
+    if MODE == "env-override":
+        assert wt_val == "1" and mux_val == "none", (wt_val, mux_val)
     wait_for(lambda: tmux("display-message", "-p", "-t", "test:0.0",
                          "#{pane_current_command}") == "copilot", "copilot foreground identity")
     wait_for(lambda: tmux("display-message", "-p", "-t", "test:0.0",
                          "#{window_name}") == "copilot", "automatic window naming")
 
-    if MODE.startswith("suspend"):
-        for _ in range(2):
+    if MODE.startswith("suspend") or MODE == "env-override":
+        loops = 1 if MODE == "env-override" else 2
+        for _ in range(loops):
             tmux("send-keys", "-t", "test:0.0", "C-z")
             wait_for(lambda: tmux("display-message", "-p", "-t", "test:0.0",
                                  "#{pane_current_command}") == "bash", "caller regained terminal")
