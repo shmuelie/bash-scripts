@@ -17,7 +17,7 @@ from `lib/utils/shell-integration.sh`.
 
 | Area | Command |
 |---|---|
-| Core | `is-elevated`, `in-location`, `repair-global-json`, `reset-terminal`, `format-duration` |
+| Core | `is-elevated`, `is-ssh-session`, `in-location`, `repair-global-json`, `reset-terminal`, `format-duration` |
 | Shell integration (sourced) | `shm_global_constant`, `shm_path_constant`, `shm_prepend_path`, `shm_session_title`, `shm_source_safe` |
 | .NET tools | `dotnet-tool list/install/update/uninstall` |
 | .NET SDK | [`dotnet-sdk-install`](dotnet-sdk.md), sourceable `shm_install_dotnet_sdk` |
@@ -32,6 +32,9 @@ from `lib/utils/shell-integration.sh`.
 ## Cross-platform ports
 
 - `is-elevated` — exits 0 as root (the non-Windows branch of `Test-IsElevated`).
+- `is-ssh-session` — prints `true` and exits 0 when any of `SSH_CONNECTION`,
+  `SSH_CLIENT`, or `SSH_TTY` is set to a non-whitespace value, and `false`
+  (exit 1) otherwise while ignoring `SSH_AUTH_SOCK` (`Test-SshSession`).
 - `in-location` — runs a command in a directory and always returns, even on
   interrupt (`Invoke-InLocation`).
 - `repair-global-json` — sets `sdk.rollForward` to `disable` in `./global.json`.
@@ -78,6 +81,7 @@ shm_prepend_path "$HOME/.local/bin"
 
 ```bash
 is-elevated && echo admin
+is-ssh-session && echo remote
 dotnet-tool list --json | jq -r '.[].packageId'
 service-process cron --pid-only | xargs -r kill
 installed-apps --source snap

@@ -30,6 +30,38 @@ stub() { # stub NAME BODY
     fi
 }
 
+@test "is-ssh-session detects inbound SSH env vars and ignores SSH_AUTH_SOCK" {
+    local base=(env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY -u SSH_AUTH_SOCK)
+
+    run "${base[@]}" is-ssh-session
+    [ "$status" -eq 1 ]
+    [ "$output" = "false" ]
+
+    run "${base[@]}" SSH_CONNECTION='   ' SSH_CLIENT=$'\t' SSH_TTY=$'\n' is-ssh-session
+    [ "$status" -eq 1 ]
+    [ "$output" = "false" ]
+
+    run "${base[@]}" SSH_AUTH_SOCK='/tmp/ssh-agent.sock' is-ssh-session
+    [ "$status" -eq 1 ]
+    [ "$output" = "false" ]
+
+    run "${base[@]}" SSH_CONNECTION='192.0.2.10 54321 192.0.2.20 22' is-ssh-session
+    [ "$status" -eq 0 ]
+    [ "$output" = "true" ]
+
+    run "${base[@]}" SSH_CLIENT='192.0.2.10 54321 22' is-ssh-session
+    [ "$status" -eq 0 ]
+    [ "$output" = "true" ]
+
+    run "${base[@]}" SSH_TTY='/dev/pts/0' is-ssh-session
+    [ "$status" -eq 0 ]
+    [ "$output" = "true" ]
+
+    run "${base[@]}" SSH_AUTH_SOCK='/tmp/ssh-agent.sock' SSH_TTY='/dev/pts/1' is-ssh-session
+    [ "$status" -eq 0 ]
+    [ "$output" = "true" ]
+}
+
 @test "in-location runs a command in a directory and returns" {
     mkdir -p "$WORK/target"
     run in-location "$WORK/target" -- pwd

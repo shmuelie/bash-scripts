@@ -17,10 +17,10 @@ _shm_completion_commands() {
         git-worktree-prune git-worktree-remove git-worktree-repair \
         git-worktree-root git-worktree-switch git-worktree-unlock \
         git-worktree-update git-worktree-update-all in-location installed-apps \
-        is-elevated node-alias node-version npm-package nvm-config package-update \
-        perf-record pip-package repair-global-json reset-terminal service-process \
-        start-copilot start-vscode terminal-config uv-package uv-tool vscode-chat \
-        vscode-ext
+        is-elevated is-ssh-session node-alias node-version npm-package nvm-config \
+        package-update perf-record pip-package repair-global-json reset-terminal \
+        service-process start-copilot start-vscode terminal-config uv-package \
+        uv-tool vscode-chat vscode-ext
 }
 
 _shm_completion_contract() {
@@ -215,7 +215,7 @@ _shm_completion_contract() {
             [[ "$_shm_operation" != start ]] || _shm_options+=" -o $preview" ;;
         start-vscode) _shm_options+=' --profile --reuse-window --diff' ;;
         vscode-chat) _shm_options+=' --mode --add-file' ;;
-        in-location|is-elevated|reset-terminal) _shm_options='' ;;
+        in-location|is-elevated|is-ssh-session|reset-terminal) _shm_options='' ;;
         *) _shm_options='' ;;
     esac
     _shm_parse_options="$_shm_options"

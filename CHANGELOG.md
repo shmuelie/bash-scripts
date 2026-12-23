@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added `is-ssh-session` (ported from `Shmuelie.Utilities` `Test-SshSession`)
+  to detect inbound SSH sessions via non-whitespace `SSH_CONNECTION`,
+  `SSH_CLIENT`, or `SSH_TTY` while ignoring `SSH_AUTH_SOCK`, with Bash/zsh
+  completions and documentation.
 - Added a DocFX documentation site (`docs/docfx.json`, `modern` template with
   custom `docs/template/` overlay, `assets/` icon/social-preview set, pinned
   `.config/dotnet-tools.json`, and least-privilege `.github/workflows/pages.yml`

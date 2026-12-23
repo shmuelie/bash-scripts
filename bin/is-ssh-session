@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# is-ssh-session — exit 0 if running in an inbound SSH session, 1 otherwise.
+# Prints true/false. Ported from Shmuelie.Utilities Test-SshSession.
+set -euo pipefail
+for _val in "${SSH_CONNECTION:-}" "${SSH_CLIENT:-}" "${SSH_TTY:-}"; do
+    if [[ "$_val" == *[^[:space:]]* ]]; then
+        echo true
+        exit 0
+    fi
+done
+echo false
+exit 1
