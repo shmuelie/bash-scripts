@@ -19,10 +19,15 @@ stub() { # stub NAME BODY
 
 # ---- core utilities ------------------------------------------------------
 
-@test "is-elevated reports non-root" {
+@test "is-elevated reports elevation accurately" {
     run is-elevated
-    [ "$status" -eq 1 ]
-    [ "$output" = "false" ]
+    if [[ "$(id -u)" -eq 0 ]]; then
+        [ "$status" -eq 0 ]
+        [ "$output" = "true" ]
+    else
+        [ "$status" -eq 1 ]
+        [ "$output" = "false" ]
+    fi
 }
 
 @test "in-location runs a command in a directory and returns" {
@@ -202,6 +207,26 @@ csharpier      0.27.0       dotnet-csharpier
 TBL'
     run bash -c "dotnet-tool list 'dotnet-*' --json | jq -r 'length'"
     [ "$output" = "1" ]
+}
+
+@test "dotnet-tool install skips already-installed tools without pipefail race" {
+    stub dotnet 'case "$2" in
+        list)
+            printf "%s\n" "Package Id      Version      Commands"
+            printf "%s\n" "--------------------------------------"
+            printf "%s\n" "dotnet-ef      8.0.0        dotnet-ef"
+            for i in $(seq 1 200); do
+                printf "tool-%03d       1.0.0        tool-%03d\n" "$i" "$i"
+            done
+            ;;
+        install)
+            echo "unexpected install" >&2
+            exit 1
+            ;;
+    esac'
+    run dotnet-tool install DOTNET-EF
+    [ "$status" -eq 0 ]
+    ! grep -q 'tool install' "$CALL_LOG"
 }
 
 # ---- vscode extensions ---------------------------------------------------

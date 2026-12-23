@@ -14,6 +14,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CI/CD) published to GitHub Pages, organizing documentation into
   `docs/guides/` and `docs/commands/` and surfacing `CHANGELOG.md`.
 
+### Fixed
+
+- `dotnet-tool install` no longer pipes `parse_tool_list` directly into
+  `grep -q`, fixing a `pipefail` SIGPIPE race (`SC2337` on ShellCheck 0.12+).
+- Hardened `.github/workflows/ci.yml` with explicit `permissions: contents: read`,
+  SHA-pinned `actions/checkout`, and `persist-credentials: false`.
+- Isolated `PATH` in `test/devtunnel.bats` missing-CLI tests and made
+  `test/node-utils.bats` `is-elevated` assertions aware of root execution.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
