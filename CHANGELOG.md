@@ -35,6 +35,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refuses symlinked state paths, verifies recorded PID start time and `perf`
   identity before signaling, surfaces immediate startup failures, and verifies
   output creation on `stop`.
+- `copilot-marketplace remove`, `dotnet-tool uninstall`, and `vscode-ext uninstall`
+  now parse `--dry-run`/`--whatif` in any argument position and reject unknown
+  flags or extra operands instead of silently executing the removal.
 
 ## [0.5.0] - 2026-12-23
 

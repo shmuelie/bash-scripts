@@ -97,6 +97,26 @@ teardown() { rm -rf -- "$WORK"; }
     [ "$(cat "$CALLS")" = 'plugin marketplace update awesome-copilot' ]
 }
 
+@test "copilot-marketplace remove honors --dry-run in either position and rejects unknown options" {
+    run copilot-marketplace remove example --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"What if:"* ]]
+    [ ! -s "$CALLS" ]
+
+    run copilot-marketplace remove --whatif example
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"What if:"* ]]
+    [ ! -s "$CALLS" ]
+
+    run copilot-marketplace remove example --bogus
+    [ "$status" -ne 0 ]
+    [ ! -s "$CALLS" ]
+
+    run copilot-marketplace remove example extra
+    [ "$status" -ne 0 ]
+    [ ! -s "$CALLS" ]
+}
+
 @test "copilot-plugin update --all wraps native update --all and rejects combining with a name" {
     run copilot-plugin update my-plugin --all
     [ "$status" -ne 0 ]

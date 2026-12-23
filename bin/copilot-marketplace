@@ -71,8 +71,18 @@ case "$cmd" in
         "$exe" plugin marketplace add "$src" || die "Failed to register marketplace: $src"
         ;;
     remove)
-        name="${1:-}"; [[ "$name" == "--dry-run" || "$name" == "--whatif" ]] && { DRY_RUN=1; name="${2:-}"; }
+        name=''
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --dry-run|--whatif) DRY_RUN=1; shift ;;
+                -*) die "Unknown option for remove: $1" ;;
+                *)
+                    [[ -z "$name" ]] || die "Unexpected argument: $1"
+                    name="$1"; shift ;;
+            esac
+        done
         [[ -n "$name" ]] || die 'remove requires a marketplace name.'
+        validate_marketplace_name "$name"
         should_process "copilot plugin marketplace remove $name" || exit 0
         "$exe" plugin marketplace remove "$name" || die "Failed to remove marketplace: $name"
         ;;
