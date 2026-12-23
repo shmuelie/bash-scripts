@@ -16,6 +16,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `dotnet-tool install` no longer pipes `parse_tool_list` directly into
+  `grep -q`, fixing a `pipefail` SIGPIPE race (`SC2337` on ShellCheck 0.12+).
+- Hardened `.github/workflows/ci.yml` with explicit `permissions: contents: read`,
+  SHA-pinned `actions/checkout`, and `persist-credentials: false`.
+- Isolated `PATH` in `test/devtunnel.bats` missing-CLI tests and made
+  `test/node-utils.bats` `is-elevated` assertions aware of root execution.
 - Git bare-repository commands (`git-worktree-list`, `git-branch-list`,
   `git-branch-remove`, `git-tag-list`, `git-config-set`) now pass `--git-dir`
   for explicit bare repositories so they work with `safe.bareRepository=explicit`.
