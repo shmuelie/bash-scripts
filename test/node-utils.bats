@@ -245,3 +245,78 @@ TBL'
     [ "$status" -eq 0 ]
     [ "$output" = '{"name":"bash","version":"5.1-6","source":"dpkg"}' ]
 }
+
+# ---- perf-record ---------------------------------------------------------
+
+@test "perf-record start and stop use a private 0700 state dir and verify output" {
+    cat > "$STUB/perf" <<'EOF'
+#!/usr/bin/env python3
+import os, signal, sys, time
+try:
+    os.close(3)
+except OSError:
+    pass
+out = None
+args = sys.argv[1:]
+for i, a in enumerate(args):
+    if a == "-o" and i + 1 < len(args):
+        out = args[i + 1]
+def on_int(_sig, _frame):
+    if out:
+        with open(out, "w") as f:
+            f.write("recorded\n")
+    sys.exit(0)
+signal.signal(signal.SIGINT, on_int)
+while True:
+    time.sleep(0.1)
+EOF
+    chmod +x "$STUB/perf"
+    local state_dir="$WORK/perf-state"
+    local out_file="$WORK/out.data"
+    run env SHM_PERF_STATE_DIR="$state_dir" perf-record start -o "$out_file"
+    [ "$status" -eq 0 ]
+    [ "$(stat -c '%a' "$state_dir")" = "700" ]
+    [ -f "$state_dir/state" ]
+
+    run env SHM_PERF_STATE_DIR="$state_dir" perf-record stop
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Recording saved to $out_file"* ]]
+    [ -f "$out_file" ]
+    [ ! -e "$state_dir/state" ]
+}
+
+@test "perf-record start fails and surfaces diagnostics when perf exits immediately" {
+    stub perf 'echo "Error: unknown option --bad" >&2; exit 129'
+    local state_dir="$WORK/perf-state-fail"
+    run env SHM_PERF_STATE_DIR="$state_dir" perf-record start -- --bad
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"failed to start"* ]]
+    [[ "$output" == *"unknown option --bad"* ]]
+    [ ! -e "$state_dir/state" ]
+}
+
+@test "perf-record stop refuses to signal unrelated live processes and rejects symlinks" {
+    stub perf 'exit 0'
+    local state_dir="$WORK/perf-state-sec"
+    mkdir -m 0700 "$state_dir"
+
+    sleep 30 &
+    local victim=$!
+    local stat_line after start_time
+    stat_line="$(<"/proc/$victim/stat")"
+    after="${stat_line##*) }"
+    read -r -a fields <<< "$after"
+    start_time="${fields[19]}"
+    printf '%s\037%s\037%s\n' "$victim" "$start_time" "$WORK/fake.data" > "$state_dir/state"
+
+    run env SHM_PERF_STATE_DIR="$state_dir" perf-record stop
+    [ "$status" -ne 0 ]
+    kill -0 "$victim"
+    kill "$victim" 2>/dev/null || true
+    wait "$victim" 2>/dev/null || true
+
+    ln -s "$WORK/other" "$WORK/perf-link"
+    run env SHM_PERF_STATE_DIR="$WORK/perf-link" perf-record start
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"symlinked"* ]]
+}

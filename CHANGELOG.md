@@ -14,6 +14,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CI/CD) published to GitHub Pages, organizing documentation into
   `docs/guides/` and `docs/commands/` and surfacing `CHANGELOG.md`.
 
+### Fixed
+
+- `perf-record` now stores state in a private mode-`0700` per-user directory,
+  refuses symlinked state paths, verifies recorded PID start time and `perf`
+  identity before signaling, surfaces immediate startup failures, and verifies
+  output creation on `stop`.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
