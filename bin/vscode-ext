@@ -87,7 +87,16 @@ case "$cmd" in
         code "${install_args[@]}"
         ;;
     uninstall)
-        id="${1:-}"; [[ "$id" == "--dry-run" || "$id" == "--whatif" ]] && { DRY_RUN=1; id="${2:-}"; }
+        id=''
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --dry-run|--whatif) DRY_RUN=1; shift ;;
+                -*) die "Unknown option for uninstall: $1" ;;
+                *)
+                    [[ -z "$id" ]] || die "Unexpected argument: $1"
+                    id="$1"; shift ;;
+            esac
+        done
         [[ -n "$id" ]] || die 'uninstall requires an extension id.'
         should_process "code --uninstall-extension $id" || exit 0
         code --uninstall-extension "$id"

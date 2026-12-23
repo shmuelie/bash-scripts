@@ -85,7 +85,8 @@ case "$cmd" in
     install)
         name="${1:-}"; [[ -n "$name" ]] || die 'install requires a package id.'
         should_process "dotnet tool install -g $name" || exit 0
-        if parse_tool_list '-g' | cut -f1 | grep -qix "$name"; then
+        installed="$(parse_tool_list '-g')" || exit $?
+        if grep -qix "$name" <<< "$(cut -f1 <<< "$installed")"; then
             log_verbose "Tool '$name' is already installed."
             exit 0
         fi
@@ -113,7 +114,16 @@ case "$cmd" in
         else die 'update requires a package id (or piped names).'; fi
         ;;
     uninstall)
-        name="${1:-}"; [[ "$name" == "--dry-run" || "$name" == "--whatif" ]] && { DRY_RUN=1; name="${2:-}"; }
+        name=''
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --dry-run|--whatif) DRY_RUN=1; shift ;;
+                -*) die "Unknown option for uninstall: $1" ;;
+                *)
+                    [[ -z "$name" ]] || die "Unexpected argument: $1"
+                    name="$1"; shift ;;
+            esac
+        done
         [[ -n "$name" ]] || die 'uninstall requires a package id.'
         should_process "dotnet tool uninstall -g $name" || exit 0
         dotnet tool uninstall -g "$name" || die "Failed to uninstall tool: $name"

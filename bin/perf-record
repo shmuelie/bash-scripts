@@ -7,7 +7,86 @@ set -euo pipefail
 _SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 source "$_SHM_ROOT/lib/common.sh"
 
-STATE="${TMPDIR:-/tmp}/shm-perf-record.state"
+SHM_FS="${SHM_FS:-$'\x1f'}"
+uid="$(id -u)"
+resolve_state_dir() {
+    if [[ -n "${SHM_PERF_STATE_DIR:-}" ]]; then
+        printf '%s\n' "$SHM_PERF_STATE_DIR"
+    elif [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" && ! -L "$XDG_RUNTIME_DIR" ]] &&
+        [[ "$(stat -c '%u' "$XDG_RUNTIME_DIR" 2>/dev/null || true)" == "$uid" ]]; then
+        printf '%s/shm-perf-record\n' "$XDG_RUNTIME_DIR"
+    else
+        printf '%s/shm-perf-record-%s\n' "${TMPDIR:-/tmp}" "$uid"
+    fi
+}
+
+STATE_DIR="$(resolve_state_dir)"
+STATE="$STATE_DIR/state"
+ERRLOG="$STATE_DIR/perf.err"
+
+ensure_state_dir() {
+    local owner perms
+    if [[ -L "$STATE_DIR" ]]; then
+        die "Refusing symlinked state directory: $STATE_DIR"
+    fi
+    if [[ ! -d "$STATE_DIR" ]]; then
+        (umask 077 && mkdir -p "$STATE_DIR") || die "Could not create state directory: $STATE_DIR"
+    fi
+    [[ ! -L "$STATE_DIR" && -d "$STATE_DIR" ]] || die "Invalid state directory: $STATE_DIR"
+    owner="$(stat -c '%u' "$STATE_DIR" 2>/dev/null || true)"
+    perms="$(stat -c '%a' "$STATE_DIR" 2>/dev/null || true)"
+    [[ "$owner" == "$uid" ]] || die "State directory $STATE_DIR is not owned by uid $uid."
+    [[ "$perms" == "700" ]] || die "State directory $STATE_DIR must have mode 700 (found $perms)."
+}
+
+ensure_regular_or_absent() {
+    local path="$1"
+    [[ ! -L "$path" ]] || die "Refusing symlinked state file: $path"
+    [[ ! -e "$path" || -f "$path" ]] || die "Expected regular file at: $path"
+}
+
+proc_starttime() {
+    local pid="$1" stat_line after
+    local -a fields=()
+    [[ -r "/proc/$pid/stat" ]] || return 1
+    stat_line="$(<"/proc/$pid/stat")" || return 1
+    after="${stat_line##*) }"
+    read -r -a fields <<< "$after"
+    [[ ${#fields[@]} -gt 19 && "${fields[19]}" =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "${fields[19]}"
+}
+
+proc_is_perf() {
+    local pid="$1" arg
+    [[ -r "/proc/$pid/cmdline" ]] || return 1
+    while IFS= read -r -d '' arg; do
+        case "$arg" in
+            perf|*/perf) return 0 ;;
+        esac
+    done < "/proc/$pid/cmdline"
+    return 1
+}
+
+is_active_recording_pid() {
+    local pid="$1" expected_start="$2" actual_start
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [[ -d "/proc/$pid" ]]; then
+        [[ -n "$expected_start" ]] || return 1
+        actual_start="$(proc_starttime "$pid")" || return 1
+        [[ "$actual_start" == "$expected_start" ]] || return 1
+        proc_is_perf "$pid" || return 1
+    fi
+    return 0
+}
+
+read_state() {
+    ensure_state_dir
+    ensure_regular_or_absent "$STATE"
+    [[ -f "$STATE" ]] || return 1
+    IFS="$SHM_FS" read -r STATE_PID STATE_START STATE_OUTFILE < "$STATE" || return 1
+    [[ "$STATE_PID" =~ ^[0-9]+$ && -n "$STATE_OUTFILE" ]] || die "Malformed state file: $STATE"
+}
 
 usage() { cat <<'EOF'
 Usage: perf-record start [-o file] [-- perf-record-args...]
@@ -34,34 +113,71 @@ case "$cmd" in
         outfile="perf.data"; extra=()
         while [[ $# -gt 0 ]]; do
             case "$1" in
-                -o) outfile="$2"; shift 2 ;;
+                -o)
+                    [[ $# -ge 2 && -n "$2" ]] || die '-o requires an output file path.'
+                    outfile="$2"; shift 2 ;;
                 --) shift; extra+=("$@"); break ;;
                 --dry-run|--whatif) DRY_RUN=1; shift ;;
                 *) extra+=("$1"); shift ;;
             esac
         done
-        if [[ -f "$STATE" ]] && kill -0 "$(cut -d' ' -f1 "$STATE" 2>/dev/null)" 2>/dev/null; then
-            die "A recording is already active (see $STATE). Run: perf-record stop"
+        ensure_state_dir
+        ensure_regular_or_absent "$STATE"
+        ensure_regular_or_absent "$ERRLOG"
+        if [[ -f "$STATE" ]]; then
+            STATE_PID=''; STATE_START=''; STATE_OUTFILE=''
+            read_state || true
+            if is_active_recording_pid "$STATE_PID" "$STATE_START"; then
+                die "A recording is already active (see $STATE). Run: perf-record stop"
+            fi
+            rm -f "$STATE" "$ERRLOG"
         fi
         outfile="$(readlink -f "$outfile" 2>/dev/null || printf '%s/%s' "$(pwd -P)" "$outfile")"
         should_process "Start perf recording to $outfile" || exit 0
-        perf record -a -g -o "$outfile" "${extra[@]}" >/dev/null 2>&1 &
+        (umask 077; : > "$ERRLOG")
+        perf record -a -g -o "$outfile" "${extra[@]}" </dev/null >"$ERRLOG" 2>&1 &
         pid=$!
-        printf '%s %s\n' "$pid" "$outfile" > "$STATE"
+        sleep 0.2
+        if ! kill -0 "$pid" 2>/dev/null; then
+            rc=0
+            wait "$pid" || rc=$?
+            detail="$(cat "$ERRLOG" 2>/dev/null || true)"
+            rm -f "$STATE" "$ERRLOG"
+            if [[ -n "$detail" ]]; then
+                die "perf record failed to start (exit $rc): $detail"
+            fi
+            die "perf record failed to start (exit $rc)."
+        fi
+        start_time="$(proc_starttime "$pid" 2>/dev/null || true)"
+        (umask 077; printf '%s%s%s%s%s\n' "$pid" "$SHM_FS" "$start_time" "$SHM_FS" "$outfile" > "$STATE")
         log_verbose "perf recording started (pid $pid) -> $outfile"
         printf 'Recording to %s (pid %s). Run: perf-record stop\n' "$outfile" "$pid"
         ;;
     stop)
-        [[ -f "$STATE" ]] || die "No active recording (state file $STATE not found)."
-        read -r pid outfile < "$STATE"
-        should_process "Stop perf recording (pid $pid) -> $outfile" || exit 0
-        if kill -0 "$pid" 2>/dev/null; then
-            kill -INT "$pid" 2>/dev/null || true
-            # Give perf time to flush the buffer to disk.
-            for _ in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+        STATE_PID=''; STATE_START=''; STATE_OUTFILE=''
+        read_state || die "No active recording (state file $STATE not found)."
+        ensure_regular_or_absent "$ERRLOG"
+        should_process "Stop perf recording (pid $STATE_PID) -> $STATE_OUTFILE" || exit 0
+        if ! is_active_recording_pid "$STATE_PID" "$STATE_START"; then
+            detail="$(cat "$ERRLOG" 2>/dev/null || true)"
+            rm -f "$STATE" "$ERRLOG"
+            if [[ -n "$detail" ]]; then
+                die "Recorded perf process (pid $STATE_PID) is no longer running: $detail"
+            fi
+            die "Recorded perf process (pid $STATE_PID) is no longer running or does not match an active perf recording."
         fi
-        rm -f "$STATE"
-        printf 'Recording saved to %s\n' "$outfile"
+        kill -INT "$STATE_PID" 2>/dev/null || true
+        # Give perf time to flush the buffer to disk.
+        for _ in 1 2 3 4 5; do kill -0 "$STATE_PID" 2>/dev/null || break; sleep 1; done
+        detail="$(cat "$ERRLOG" 2>/dev/null || true)"
+        rm -f "$STATE" "$ERRLOG"
+        if [[ ! -f "$STATE_OUTFILE" ]]; then
+            if [[ -n "$detail" ]]; then
+                die "perf recording stopped but output file was not created ($STATE_OUTFILE): $detail"
+            fi
+            die "perf recording stopped but output file was not created ($STATE_OUTFILE)."
+        fi
+        printf 'Recording saved to %s\n' "$STATE_OUTFILE"
         ;;
     *) die "Unknown command: $cmd (see --help)" ;;
 esac
