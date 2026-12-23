@@ -85,7 +85,7 @@ EOF
     local action="Delete merged local branch '$branch' in '$repo'"
     if [[ -n "$remote" ]]; then
         [[ "$remote" != -* ]] || die "Invalid remote: '$remote'."
-        remotes="$(git -C "$repo" remote)" || return
+        remotes="$(git_in_repo "$repo" remote)" || return
         while IFS= read -r candidate; do
             [[ "$remote" != "$candidate" ]] || found=1
         done <<< "$remotes"
@@ -100,7 +100,7 @@ EOF
         args=(branch -d -- "$branch")
     fi
     git_should_process "$action" || return 0
-    git -C "$repo" "${args[@]}"
+    git_in_repo "$repo" "${args[@]}"
 }
 
 git_config_set() {
@@ -137,7 +137,11 @@ EOF
         repo="$(cd "$repo_arg" && pwd -P)" || return
     fi
     git_should_process "Set $scope Git configuration '${operands[0]}' in '$repo'" || return 0
-    git -C "$repo" config "--$scope" -- "${operands[@]}"
+    if [[ "$scope" == local ]]; then
+        git_in_repo "$repo" config "--$scope" -- "${operands[@]}"
+    else
+        git -C "$repo" config "--$scope" -- "${operands[@]}"
+    fi
 }
 
 git_stash_save() {

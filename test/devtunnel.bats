@@ -154,12 +154,21 @@ expect_args() {
 
 @test "missing CLI is actionable and dry-run works without it" {
     rm "$WORK/bin/devtunnel"
+    mkdir "$WORK/clean-bin"
+    local cmd resolved
+    for cmd in bash env dirname readlink python3; do
+        resolved="$(command -v "$cmd")"
+        ln -s "$resolved" "$WORK/clean-bin/$cmd"
+    done
+    local old_path="$PATH"
+    export PATH="$REPO_ROOT/bin:$WORK/clean-bin"
     run dev-tunnel list
     [ "$status" -ne 0 ]
     [[ "$output" == *'not found on PATH'* ]]
     [[ "$output" == *'Install Microsoft devtunnel'* ]]
     run dev-tunnel host --dry-run
     [ "$status" -eq 0 ]
+    export PATH="$old_path"
 }
 
 @test "native exit stderr malformed JSON and empty responses remain explicit" {
