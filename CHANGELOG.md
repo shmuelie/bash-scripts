@@ -22,6 +22,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   SHA-pinned `actions/checkout`, and `persist-credentials: false`.
 - Isolated `PATH` in `test/devtunnel.bats` missing-CLI tests and made
   `test/node-utils.bats` `is-elevated` assertions aware of root execution.
+- Git bare-repository commands (`git-worktree-list`, `git-branch-list`,
+  `git-branch-remove`, `git-tag-list`, `git-config-set`) now pass `--git-dir`
+  for explicit bare repositories so they work with `safe.bareRepository=explicit`.
+- `git_restore_owned_stash` (used by `git-worktree-update`) now applies stashes
+  with `--index`, preserving staged vs. unstaged state and retaining the stash
+  if index restoration fails.
+- `git_worktrees` now parses `git worktree list --porcelain -z` and decodes
+  Git C-quoted paths and reasons so worktrees with special characters resolve
+  reliably.
 
 ## [0.5.0] - 2026-12-23
 
