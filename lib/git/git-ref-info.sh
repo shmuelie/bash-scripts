@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Read-only structured refs, ported from Shmuelie.Git Get-Branch/Get-GitTag.
 
+if ! declare -F git_in_repo >/dev/null 2>&1; then
+    git_in_repo() { local repo="$1"; shift; git -C "$repo" "$@"; }
+fi
+
 # Git shell-quotes each atom; decode as data, never evaluate it. This framing
 # preserves newlines, separators, quotes and NULs within object contents.
 git_ref_records() {
     local repo="$1" format="$2" count="$3"; shift 3
-    GIT_NO_LAZY_FETCH=1 git -C "$repo" for-each-ref --shell --sort=refname \
+    GIT_NO_LAZY_FETCH=1 git_in_repo "$repo" for-each-ref --shell --sort=refname \
         "--format=$format" -- "$@" |
         jq -Rs --argjson count "$count" '
         def atom: "\u0027((?:[^\u0027]|\u0027\\\\[\u0027!]\u0027)*)\u0027";
@@ -52,13 +56,13 @@ EOF
         upstream="$(jq -r '.[3]' <<< "$row")"
         ahead=null; behind=null; gone=false
         if [[ -n "$upstream" ]]; then
-            upstream_id="$(GIT_NO_LAZY_FETCH=1 git -C "$repo" for-each-ref \
+            upstream_id="$(GIT_NO_LAZY_FETCH=1 git_in_repo "$repo" for-each-ref \
                 --format='%(refname) %(objectname)' -- "$upstream")" || return
             upstream_id="$(awk -v ref="$upstream" '$1 == ref {print $2}' <<< "$upstream_id")"
             if [[ -z "$upstream_id" ]]; then
                 gone=true
             else
-                counts="$(GIT_NO_LAZY_FETCH=1 git -C "$repo" rev-list --left-right --count \
+                counts="$(GIT_NO_LAZY_FETCH=1 git_in_repo "$repo" rev-list --left-right --count \
                     "$(jq -r '.[2]' <<< "$row")...$upstream_id" --)" || return
                 [[ "$counts" =~ ^([0-9]+)$'\t'([0-9]+)$ ]] ||
                     die "Invalid tracking counts for '$ref'."
@@ -121,9 +125,9 @@ EOF
         target_type="$(jq -r 'if .[1]=="tag" then .[3] else .[1] end' <<< "$row")"
         target_id="$(jq -r 'if .[1]=="tag" then .[4] else .[2] end' <<< "$row")"
         if [[ "$target_type" == tag ]]; then
-            target_id="$(GIT_NO_LAZY_FETCH=1 git -C "$repo" rev-parse --verify --end-of-options \
+            target_id="$(GIT_NO_LAZY_FETCH=1 git_in_repo "$repo" rev-parse --verify --end-of-options \
                 "$(jq -r '.[2]' <<< "$row")^{}")" || return
-            target_type="$(GIT_NO_LAZY_FETCH=1 git -C "$repo" cat-file -t "$target_id")" || return
+            target_type="$(GIT_NO_LAZY_FETCH=1 git_in_repo "$repo" cat-file -t "$target_id")" || return
         fi
         output="$(jq --argjson row "$row" --arg repo "$repo" --arg name "$name" \
             --arg target_id "$target_id" --arg target_type "$target_type" '

@@ -29,7 +29,7 @@ git_resolve_repository_path() {
         return 0
     fi
     if [[ "$allow_bare" == "1" ]]; then
-        bare="$(git -C "$resolved" rev-parse --is-bare-repository 2>/dev/null || true)"
+        bare="$(git --git-dir="$resolved" rev-parse --is-bare-repository 2>/dev/null || true)"
         if [[ "$bare" == 'true' ]]; then
             printf '%s\n' "$resolved"
             return 0
@@ -37,6 +37,61 @@ git_resolve_repository_path() {
     fi
     log_error "Not a git repository: path '$resolved' is not inside a git working tree."
     return 1
+}
+
+# git_in_repo REPO [GIT_ARGS...] — run git against REPO using --git-dir for
+# explicit bare repositories so safe.bareRepository=explicit stays honored.
+git_in_repo() {
+    local repo="$1"; shift
+    if [[ ! -e "$repo/.git" && -f "$repo/HEAD" && -d "$repo/objects" ]] &&
+        [[ "$(git --git-dir="$repo" rev-parse --is-bare-repository 2>/dev/null || true)" == 'true' ]]; then
+        git --git-dir="$repo" "$@"
+    else
+        git -C "$repo" "$@"
+    fi
+}
+
+# _git_unquote_c_string VALUE — decode a Git C-quoted string ("...") into raw text.
+_git_unquote_c_string() {
+    local raw="$1"
+    if [[ ${#raw} -lt 2 || "${raw:0:1}" != '"' || "${raw: -1}" != '"' ]]; then
+        printf '%s' "$raw"
+        return 0
+    fi
+    local inner="${raw:1:${#raw}-2}"
+    local out='' i=0 len=${#inner} ch next oct bs=$'\\'
+    while (( i < len )); do
+        ch="${inner:i:1}"
+        if [[ "$ch" == "$bs" && $((i + 1)) -lt $len ]]; then
+            next="${inner:i+1:1}"
+            case "$next" in
+                '"'|"$bs") out+="$next"; i=$((i + 2)) ;;
+                a) out+=$'\a'; i=$((i + 2)) ;;
+                b) out+=$'\b'; i=$((i + 2)) ;;
+                f) out+=$'\f'; i=$((i + 2)) ;;
+                n) out+=$'\n'; i=$((i + 2)) ;;
+                r) out+=$'\r'; i=$((i + 2)) ;;
+                t) out+=$'\t'; i=$((i + 2)) ;;
+                v) out+=$'\v'; i=$((i + 2)) ;;
+                [0-7])
+                    oct="${inner:i+1:3}"
+                    if [[ "$oct" =~ ^[0-7]{3}$ ]]; then
+                        # shellcheck disable=SC2059
+                        out+="$(printf "\\$oct")"
+                        i=$((i + 4))
+                    else
+                        out+="$ch$next"
+                        i=$((i + 2))
+                    fi
+                    ;;
+                *) out+="$ch$next"; i=$((i + 2)) ;;
+            esac
+        else
+            out+="$ch"
+            i=$((i + 1))
+        fi
+    done
+    printf '%s' "$out"
 }
 
 # git_worktrees [REPOSITORY] — emit structured SHM_FS-separated rows:
@@ -59,34 +114,45 @@ git_worktrees() {
             "$lock_reason" "$SHM_FS" "$prunable" "$SHM_FS" "$prunable_reason"
     }
 
-    while IFS= read -r line; do
-        if [[ -z "$line" ]]; then
+    _git_worktree_handle_line() {
+        local rec="$1"
+        if [[ -z "$rec" ]]; then
             _git_worktree_emit
             path=''; commit=''; branch=''; bare=0; detached=0
             locked=0; lock_reason=''; prunable=0; prunable_reason=''
-            continue
+            return 0
         fi
-        case "$line" in
+        case "$rec" in
             'worktree '*)
-                raw="${line#worktree }"
+                raw="$(_git_unquote_c_string "${rec#worktree }")"
                 if [[ -d "$raw" ]]; then
                     path="$(cd "$raw" 2>/dev/null && pwd -P || printf '%s' "$raw")"
                 else
                     path="$raw"
                 fi
                 ;;
-            'HEAD '*) commit="${line#HEAD }" ;;
-            'branch refs/heads/'*) branch="${line#branch refs/heads/}" ;;
+            'HEAD '*) commit="${rec#HEAD }" ;;
+            'branch refs/heads/'*) branch="${rec#branch refs/heads/}" ;;
             'detached') branch='(detached)'; detached=1 ;;
             'bare') bare=1 ;;
             'locked') locked=1 ;;
-            'locked '*) locked=1; lock_reason="${line#locked }" ;;
+            'locked '*) locked=1; lock_reason="$(_git_unquote_c_string "${rec#locked }")" ;;
             'prunable') prunable=1 ;;
-            'prunable '*) prunable=1; prunable_reason="${line#prunable }" ;;
+            'prunable '*) prunable=1; prunable_reason="$(_git_unquote_c_string "${rec#prunable }")" ;;
         esac
-    done < <(git -C "$repo" worktree list --porcelain)
+    }
+
+    if git_in_repo "$repo" worktree list --porcelain -z >/dev/null 2>&1; then
+        while IFS= read -r -d '' line; do
+            _git_worktree_handle_line "$line"
+        done < <(git_in_repo "$repo" worktree list --porcelain -z)
+    else
+        while IFS= read -r line; do
+            _git_worktree_handle_line "$line"
+        done < <(git_in_repo "$repo" worktree list --porcelain)
+    fi
     _git_worktree_emit
-    unset -f _git_worktree_emit
+    unset -f _git_worktree_emit _git_worktree_handle_line
 }
 
 git_worktree_branches() {
@@ -337,8 +403,8 @@ git_stash_oid() {
 
 git_restore_owned_stash() {
     local repo="$1" oid="$2" output newest
-    if ! output="$(git -C "$repo" stash apply --quiet "$oid" 2>&1)"; then
-        log_error "Could not restore stash $oid in '$repo'; stash retained: $output"
+    if ! output="$(git -C "$repo" stash apply --index --quiet "$oid" 2>&1)"; then
+        log_error "Could not restore stash $oid with staged index state in '$repo'; stash retained: $output"
         return 1
     fi
     newest="$(git_stash_oid "$repo")" || return 1
