@@ -134,18 +134,29 @@ EOF
     cat > "$WORK/stub/fzf" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$PICKER_LOG.args"
+preview_cmd=''
+for arg in "$@"; do
+    case "$arg" in
+        --preview=*) preview_cmd="${arg#--preview=}" ;;
+    esac
+done
+if [[ -n "$preview_cmd" ]]; then
+    sh -c "${preview_cmd//\{1\}/0}" > "$PICKER_LOG.preview"
+fi
 cat > "$PICKER_LOG"
-grep -Fx 'B - Older' "$PICKER_LOG"
+grep -Fx $'1\t2 - Older' "$PICKER_LOG"
 EOF
     chmod +x "$WORK/stub/fzf"
 
     run bash -c "cd '$WORK' && copilot-session select --stay-in-directory"
     [ "$status" -eq 0 ]
-    grep -Fq 'A - Newer' "$PICKER_LOG"
-    grep -Fq 'Repository: owner/new' "$PICKER_LOG.args"
-    grep -Fq "Cwd: $SESSION_CWD" "$PICKER_LOG.args"
-    grep -Fq 'Updated: 2026-02-01T00:00:00Z' "$PICKER_LOG.args"
-    grep -Fq 'Events: 4' "$PICKER_LOG.args"
+    grep -Fq $'0\t1 - Newer' "$PICKER_LOG"
+    grep -Fq -- '--no-height' "$PICKER_LOG.args"
+    ! grep -Fq 'Repository: owner/new' "$PICKER_LOG.args"
+    grep -Fq 'Repository: owner/new' "$PICKER_LOG.preview"
+    grep -Fq "Cwd: $SESSION_CWD" "$PICKER_LOG.preview"
+    grep -Fq 'Updated: 2026-02-01T00:00:00Z' "$PICKER_LOG.preview"
+    grep -Fq 'Events: 4' "$PICKER_LOG.preview"
     grep -Fxq "cwd=$WORK" "$COPILOT_RECORD"
     grep -Fxq 'arg=older' "$COPILOT_RECORD"
 }

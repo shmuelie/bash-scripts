@@ -254,17 +254,27 @@ copilot-session select --stay-in-directory "continue" -- --model fast
 copilot-session select --dry-run --first 1
 ```
 
-Multiple matches use the configured fzf/console picker with **22 sessions per
-page**, descriptive summaries, and single-letter keys. `M` moves forward,
-`P` moves back, `N` starts new, and `C` cancels (status 130); new and cancel are
-available on every page. No blank/numeric input selects a default. Console
-`?` shows full page details and `?A` shows one session's full name, ID, repository,
-branch, directory, update time, and event count; fzf shows that context in its
-header and initially focuses the help action, not a default session. Labels
-sanitize terminal controls and line separators and retain up to
+Multiple matches use the configured fzf or console picker with descriptive
+summaries and no default selection:
+
+- **fzf mode** opens fullscreen (`--no-height`) with **all matching sessions**
+  in a single scrollable, fuzzy-searchable list, a single-line header, and a
+  responsive `--preview` pane showing the highlighted session's full name, ID,
+  repository, branch, directory, update time, and event count. It initially
+  focuses `? - Full session details` rather than a session; `N` starts new and
+  `C` (or Esc) cancels (status 130).
+- **Console fallback** paginates with single-letter keys (up to **22 sessions
+  per page**), adapting each page to terminal height and line wrapping so the
+  context header, choices, and prompt fit without scrolling off-screen. `M`
+  moves forward, `P` moves back, `N` starts new, and `C` cancels (status 130);
+  new and cancel are available on every page. No blank/numeric input selects a
+  default. `?` shows full page details and `?A` shows one session's metadata,
+  paging or pausing on interactive terminals before redrawing the menu.
+
+Labels sanitize terminal controls and line separators and retain up to
 80 Unicode text elements including `...`. Only duplicate displayed names
 (including truncation collisions) receive branch suffixes, computed across all
-pages. Literal ampersands remain session data; shortcuts always map to the
+candidates. Literal ampersands remain session data; selections always map to the
 original session ID, not the displayed label.
 Dry-run requires the
 filters or `--first 1` to resolve exactly one session and never opens a picker.
