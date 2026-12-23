@@ -85,7 +85,8 @@ case "$cmd" in
     install)
         name="${1:-}"; [[ -n "$name" ]] || die 'install requires a package id.'
         should_process "dotnet tool install -g $name" || exit 0
-        if parse_tool_list '-g' | cut -f1 | grep -qix "$name"; then
+        installed="$(parse_tool_list '-g')" || exit $?
+        if grep -qix "$name" <<< "$(cut -f1 <<< "$installed")"; then
             log_verbose "Tool '$name' is already installed."
             exit 0
         fi
