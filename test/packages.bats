@@ -8,7 +8,7 @@ setup() {
     : > "$CALL_LOG"
     export PATH="$WORK/bin:$REPO_ROOT/bin:$PATH"
     # Every optional integration is shadowed, so no real inventory/update runs.
-    for tool in npm pip uv dotnet code pwsh; do stub "$tool" 'echo "Unexpected native invocation" >&2; exit 99'; done
+    for tool in npm pip uv dotnet code pwsh copilot; do stub "$tool" 'echo "Unexpected native invocation" >&2; exit 99'; done
 }
 
 teardown() { rm -rf "$WORK"; }
@@ -105,16 +105,18 @@ aggregate() {
     stub dotnet 'exit 0'
     stub uv '[[ "$1" != pip ]] || echo "[]"'
     stub code 'exit 0'
+    stub copilot 'case "$1" in --version) echo "GitHub Copilot CLI 1.0.0.";; plugin) echo "[]";; update) exit 0;; esac'
     run aggregate
     [ "$status" -eq 0 ]
-    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource ]
+    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource,copilot ]
     [ "$(jq -r '[.[]|select(.provider=="dotnet" or .provider=="psresource")|.status]|join(",")' "$WORK/results.json")" = Skipped,Skipped ]
     ! grep -q '^pwsh:' "$CALL_LOG"
     run bash -c '
         source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/utils/package-validation.sh"
         source "$REPO_ROOT/lib/packages/core.sh"; source "$REPO_ROOT/lib/packages/providers.sh"
+        source "$REPO_ROOT/lib/packages/copilot.sh"
         have_cmd() { return 1; }
-        packages_run "{}" npm pip dotnet uv vscode > "$WORK/missing.json"
+        packages_run "{}" npm pip dotnet uv vscode copilot > "$WORK/missing.json"
     '
     [ "$status" -eq 0 ]
     [ "$(jq -rs 'all(.[]; .status=="Skipped" and (.reason|length>0))' "$WORK/missing.json")" = true ]
@@ -264,4 +266,65 @@ aggregate() {
     [ "$(jq length "$WORK/results.json")" -eq 1 ]
     [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
     [ "$(grep -c -- 'code:--update-extensions' "$CALL_LOG")" -eq 1 ]
+}
+
+@test "copilot defaults to stable channel, previews read-only, and updates CLI and plugins" {
+    stub copilot-plugin 'echo "Unrelated helper on PATH should not be called" >&2; exit 99'
+    stub copilot 'case "$1 $2" in
+        "--version ") if [[ -f "$WORK/cli_updated" ]]; then echo "GitHub Copilot CLI 1.1.0."; else echo "GitHub Copilot CLI 1.0.0."; fi
+            echo "Run '\''copilot update'\'' to check for updates.";;
+        "plugin list") v=0.1.0; [[ ! -f "$WORK/plugins_updated" ]] || v=0.2.0
+            printf "[{\"name\":\"demo\",\"marketplace\":\"mkt\",\"version\":\"%s\",\"enabled\":true,\"source\":\"marketplace\"}]\n" "$v";;
+        "update stable") touch "$WORK/cli_updated";;
+        "plugin update") touch "$WORK/plugins_updated";;
+        *) exit 99;;
+    esac'
+    run aggregate --provider copilot --dry-run
+    [ "$status" -eq 0 ]
+    [ "$(jq -r 'map(.target)|join(",")' "$WORK/results.json")" = cli:copilot,plugins:all ]
+    [ "$(jq -r 'map(.status)|join(",")' "$WORK/results.json")" = Preview,Preview ]
+    [ "$(jq -r '.[0].previousVersion' "$WORK/results.json")" = 1.0.0 ]
+    [ "$(jq -r '.[1].previousInventory[0].version' "$WORK/results.json")" = 0.1.0 ]
+    ! grep -q '^copilot:update\|^copilot:plugin update' "$CALL_LOG"
+    run aggregate --provider copilot
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.[0] | [.target,.status,.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = cli:copilot,Updated,1.0.0,1.1.0 ]
+    [ "$(jq -r '.[1] | [.target,.status,.resultingInventory[0].version] | join(",")' "$WORK/results.json")" = plugins:all,Updated,0.2.0 ]
+    [ "$(jq -r '.[1].resultingVersion' "$WORK/results.json")" = null ]
+    grep -qx 'copilot:update stable' "$CALL_LOG"
+    grep -qx 'copilot:plugin update --all' "$CALL_LOG"
+    ! grep -q '^copilot-plugin:' "$CALL_LOG"
+}
+
+@test "copilot honors explicit channel, omits plugins when none installed, and rejects invalid channel" {
+    run aggregate --provider copilot --options '{"copilot":{"channel":"nightly"}}'
+    [ "$status" -ne 0 ]
+    [ ! -s "$CALL_LOG" ]
+    stub copilot 'case "$1 $2" in
+        "--version ") echo "GitHub Copilot CLI 1.0.130-12.";;
+        "plugin list") echo "[{\"name\":\"core\",\"version\":\"1.0.0\",\"enabled\":true,\"source\":\"builtin\"}]";;
+        "update prerelease") exit 0;;
+        *) exit 99;;
+    esac'
+    run aggregate --provider copilot --options '{"copilot":{"channel":"prerelease"}}'
+    [ "$status" -eq 0 ]
+    [ "$(jq length "$WORK/results.json")" -eq 1 ]
+    [ "$(jq -r '.[0] | [.target,.status,.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = cli:copilot,Unchanged,1.0.130-12,1.0.130-12 ]
+    grep -qx 'copilot:update prerelease' "$CALL_LOG"
+    ! grep -q '^copilot:plugin update' "$CALL_LOG"
+}
+
+@test "copilot failures remain failed and honor fail-fast" {
+    stub copilot 'case "$1 $2" in
+        "--version ") echo "GitHub Copilot CLI 1.0.0.";;
+        "plugin list") echo "[{\"name\":\"demo\",\"marketplace\":\"mkt\",\"version\":\"0.1.0\",\"enabled\":true,\"source\":\"marketplace\"}]";;
+        "update stable") echo "network error" >&2; exit 42;;
+        "plugin update") exit 0;;
+        *) exit 99;;
+    esac'
+    run aggregate --provider copilot --stop-on-failure
+    [ "$status" -ne 0 ]
+    [ "$(jq length "$WORK/results.json")" -eq 1 ]
+    [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
+    ! grep -q '^copilot:plugin update' "$CALL_LOG"
 }

@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added the `copilot` provider to `package-update` (`lib/packages/copilot.sh`),
+  supporting explicit `channel` selection (`stable` default, or `prerelease`),
+  Copilot CLI version observation, and bulk plugin updates via
+  `copilot-plugin update --all` when plugins are installed.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added
