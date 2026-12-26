@@ -1,6 +1,6 @@
 def strings: type == "array" and all(.[]; type == "string" and test("\\S"));
 def allowed($keys): (keys - $keys | length) == 0;
-type == "object" and allowed(["npm","pip","dotnet","psresource","uv","vscode","copilot","rustup","cargo"]) and
+type == "object" and allowed(["npm","pip","dotnet","psresource","uv","vscode","copilot","rustup","cargo","apt"]) and
 all(.[]; type == "object") and
 ((.npm // {}) | length == 0) and
 ((.rustup // {}) | length == 0) and
@@ -19,4 +19,5 @@ all(.[]; type == "object") and
     (if has("exclude") then .exclude | strings else true end) and
     (if has("repository") then .repository | type == "string" and test("\\S") else true end)) and
 ((.copilot // {}) | allowed(["channel"]) and
-    (if has("channel") then .channel | . == "stable" or . == "prerelease" else true end))
+    (if has("channel") then .channel | . == "stable" or . == "prerelease" else true end)) and
+((.apt // {}) | allowed(["fullUpgrade","autoremove","nonInteractive"]) and all(.[]; type == "boolean"))

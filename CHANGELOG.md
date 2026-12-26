@@ -17,6 +17,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `rustc --version` observation and per-crate Cargo updates via
   `cargo-install-update` (falling back to plain crates.io `cargo install -q`
   while skipping git/local-path installs).
+- Added the opt-in `apt` provider to `package-update` (`lib/packages/apt.sh`),
+  omitted from bare user-space runs unless explicitly selected with
+  `--provider apt`, with unprivileged read-only `--dry-run` simulation and
+  root/`sudo` upgrade orchestration (`fullUpgrade`, `autoremove`,
+  `nonInteractive`).
 
 ## [0.6.0] - 2026-12-23
 

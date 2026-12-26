@@ -8,7 +8,7 @@ setup() {
     : > "$CALL_LOG"
     export PATH="$WORK/bin:$REPO_ROOT/bin:$PATH"
     # Every optional integration is shadowed, so no real inventory/update runs.
-    for tool in npm pip uv dotnet code pwsh copilot rustup cargo; do stub "$tool" 'echo "Unexpected native invocation" >&2; exit 99'; done
+    for tool in npm pip uv dotnet code pwsh copilot rustup cargo apt-get sudo; do stub "$tool" 'echo "Unexpected native invocation" >&2; exit 99'; done
 }
 
 teardown() { rm -rf "$WORK"; }
@@ -428,4 +428,85 @@ aggregate() {
     run aggregate --provider cargo
     [ "$status" -ne 0 ]
     [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
+}
+
+@test "apt is omitted from default run and previews read-only without sudo when opted in" {
+    stub npm 'echo "{}"'
+    stub pip 'echo "[]"'
+    stub dotnet 'exit 0'
+    stub uv '[[ "$1" != pip ]] || echo "[]"'
+    stub code 'exit 0'
+    stub copilot 'case "$1" in --version) echo "GitHub Copilot CLI 1.0.0.";; plugin) echo "[]";; update) exit 0;; esac'
+    stub rustup 'echo "no installed toolchains"'
+    stub cargo 'exit 0'
+    run aggregate
+    [ "$status" -eq 0 ]
+    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource,copilot,rustup,cargo ]
+    ! grep -q '^apt-get:\|^sudo:' "$CALL_LOG"
+
+    stub apt-get 'case "$1 $2" in
+        "--simulate full-upgrade")
+            printf "NOTE: This is only a simulation!\nInst curl [7.88.1-1] (7.88.1-2 Debian-Security:12/stable [amd64])\nInst libnew1 (1.0-1 Debian:12/stable [amd64])\n";;
+        *) exit 99;;
+    esac'
+    SHM_EUID=1000 run aggregate --provider apt --dry-run
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.[0] | [.provider,.target,.status] | join(",")' "$WORK/results.json")" = apt,system:apt,Preview ]
+    [ "$(jq -r '.[0].previousInventory | map(.name + ":" + (.version // "new") + "->" + .proposedVersion) | join(",")' "$WORK/results.json")" = 'curl:7.88.1-1->7.88.1-2,libnew1:new->1.0-1' ]
+    ! grep -q '^sudo:' "$CALL_LOG"
+    ! grep -q '^apt-get:update' "$CALL_LOG"
+}
+
+@test "apt escalates with sudo when non-root and runs directly when root" {
+    stub apt-get 'case "$1 $2" in
+        "--simulate full-upgrade")
+            if [[ ! -f "$WORK/upgraded" ]]; then
+                echo "Inst curl [7.88.1-1] (7.88.1-2 Debian-Security:12/stable [amd64])"
+            fi;;
+        "update -qq") touch "$WORK/cache_refreshed";;
+        "full-upgrade -yqq") touch "$WORK/upgraded";;
+        *) exit 99;;
+    esac'
+    stub sudo 'while [[ "$1" != -- ]]; do shift; done; shift; "$@"'
+    SHM_EUID=1000 run aggregate --provider apt
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.[0] | [.target,.status] | join(",")' "$WORK/results.json")" = system:apt,Updated ]
+    [ "$(jq -r '.[0].previousInventory | length' "$WORK/results.json")" -eq 1 ]
+    [ "$(jq -r '.[0].resultingInventory | length' "$WORK/results.json")" -eq 0 ]
+    grep -qx 'sudo:-- env DEBIAN_FRONTEND=noninteractive apt-get update -qq' "$CALL_LOG"
+    grep -qx 'sudo:-- env DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -yqq --autoremove' "$CALL_LOG"
+
+    : > "$CALL_LOG"
+    rm -f "$WORK/upgraded"
+    stub apt-get 'case "$1 $2" in
+        "--simulate upgrade") [[ -f "$WORK/upgraded" ]] || echo "Inst curl [1] (2 Debian [amd64])";;
+        "update -qq") exit 0;;
+        "upgrade -yqq") touch "$WORK/upgraded";;
+        *) exit 99;;
+    esac'
+    SHM_EUID=0 run aggregate --provider apt --options '{"apt":{"fullUpgrade":false,"autoremove":false}}'
+    [ "$status" -eq 0 ]
+    ! grep -q '^sudo:' "$CALL_LOG"
+    grep -qx 'apt-get:update -qq' "$CALL_LOG"
+    grep -qx 'apt-get:upgrade -yqq' "$CALL_LOG"
+}
+
+@test "apt nonInteractive uses sudo -n and surfaces elevation failures cleanly" {
+    stub apt-get '[[ "$1" == --simulate ]] || exit 99'
+    stub sudo 'echo "sudo: a password is required" >&2; exit 1'
+    SHM_EUID=1000 run aggregate --provider apt --options '{"apt":{"nonInteractive":true}}'
+    [ "$status" -ne 0 ]
+    [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
+    grep -qx 'sudo:-n -- env DEBIAN_FRONTEND=noninteractive apt-get update -qq' "$CALL_LOG"
+
+    run bash -c '
+        source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/utils/package-validation.sh"
+        source "$REPO_ROOT/lib/packages/core.sh"; source "$REPO_ROOT/lib/packages/providers.sh"
+        source "$REPO_ROOT/lib/packages/apt.sh"
+        SHM_EUID=1000
+        have_cmd() { [[ "$1" == apt-get ]]; }
+        packages_run "{}" apt > "$WORK/nosudo.json"
+    '
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.status' "$WORK/nosudo.json")" = Skipped ]
 }

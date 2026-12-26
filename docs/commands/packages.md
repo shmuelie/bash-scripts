@@ -1,13 +1,15 @@
 ---
 title: Aggregate Package Updates
-description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, Copilot CLI, rustup, and cargo.
+description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, Copilot CLI, rustup, cargo, and opt-in APT system upgrades.
 ---
 
 # Aggregate package updates
 
 `package-update` ports the provider-neutral `Shmuelie.PackageManagement` contract.
-It selects all integrations by default, skips unavailable dependencies with a
-reason, and never installs a missing package manager or SDK.
+It selects all user-space integrations by default, skips unavailable dependencies
+with a reason, and never installs a missing package manager or SDK. System
+providers requiring privilege escalation (`apt`) are opt-in and only run when
+explicitly selected with `--provider apt`.
 
 ```bash
 package-update --dry-run --json
@@ -16,6 +18,8 @@ package-update --exclude-provider vscode --stop-on-failure
 package-update --provider uv --options '{"uv":{"scope":"Tools"}}'
 package-update --provider vscode --options '{"vscode":{"profiles":["Work"]}}'
 package-update --provider copilot --options '{"copilot":{"channel":"prerelease"}}'
+package-update --provider apt --dry-run
+package-update --provider apt --confirm --options '{"apt":{"nonInteractive":true}}'
 package-update --provider psresource --options \
   '{"psresource":{"roots":["/home/me/modules"],"name":["My.*"],"exclude":["*.Local"]}}'
 ```
@@ -35,6 +39,7 @@ All options, including profile names, are validated before native discovery.
 | `copilot` | Updates the GitHub Copilot CLI (`cli:copilot`) using `channel` (`stable` default, or `prerelease`) and runs one bulk `copilot-plugin update --all` target (`plugins:all`) when plugins are installed. |
 | `rustup` | Installed Rust toolchains (`toolchain:<name>`); no options. Updates each toolchain via `rustup update` and observes `rustc --version`. |
 | `cargo` | Installed Cargo binaries (`crate:<name>`); no options. Prefers per-crate `cargo install-update <name>` when `cargo-install-update` is available; otherwise updates plain crates.io installs via `cargo install -q` and marks git/local-path installs `Skipped`. |
+| `apt` | **Opt-in** (`--provider apt` required; omitted from bare `package-update`). Read-only `--dry-run` inspects the local cache via unprivileged `apt-get --simulate`. Updates run `apt-get update` and `full-upgrade` (`fullUpgrade`, default `true`) with `--autoremove` (`autoremove`, default `true`) via `sudo --` (or `sudo -n --` when `nonInteractive: true`) when non-root. |
 
 **pip discovery is not installation-destination control.** `user:true` selects
 user-installed packages, but the canonical updater still runs `pip install
