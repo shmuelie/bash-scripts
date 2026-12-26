@@ -1,8 +1,10 @@
 def strings: type == "array" and all(.[]; type == "string" and test("\\S"));
 def allowed($keys): (keys - $keys | length) == 0;
-type == "object" and allowed(["npm","pip","dotnet","psresource","uv","vscode","copilot"]) and
+type == "object" and allowed(["npm","pip","dotnet","psresource","uv","vscode","copilot","rustup","cargo"]) and
 all(.[]; type == "object") and
 ((.npm // {}) | length == 0) and
+((.rustup // {}) | length == 0) and
+((.cargo // {}) | length == 0) and
 ((.pip // {}) | allowed(["user","topLevel"]) and all(.[]; type == "boolean")) and
 ((.dotnet // {}) | allowed(["name"]) and
     (if has("name") then .name | type == "string" and length > 0 else true end)) and

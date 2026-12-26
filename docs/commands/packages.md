@@ -1,6 +1,6 @@
 ---
 title: Aggregate Package Updates
-description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, and Copilot CLI.
+description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, Copilot CLI, rustup, and cargo.
 ---
 
 # Aggregate package updates
@@ -33,6 +33,8 @@ All options, including profile names, are validated before native discovery.
 | `vscode` | One bulk target for the default profile, plus each distinct name in `profiles` (array). Profiles reject option-like names, controls, path separators, and shell metacharacters. |
 | `psresource` | Explicit `roots` array, optional wildcard arrays `name`/`exclude`, and optional `repository` override. No roots means skipped; no ambient resource scan. |
 | `copilot` | Updates the GitHub Copilot CLI (`cli:copilot`) using `channel` (`stable` default, or `prerelease`) and runs one bulk `copilot-plugin update --all` target (`plugins:all`) when plugins are installed. |
+| `rustup` | Installed Rust toolchains (`toolchain:<name>`); no options. Updates each toolchain via `rustup update` and observes `rustc --version`. |
+| `cargo` | Installed Cargo binaries (`crate:<name>`); no options. Prefers per-crate `cargo install-update <name>` when `cargo-install-update` is available; otherwise updates plain crates.io installs via `cargo install -q` and marks git/local-path installs `Skipped`. |
 
 **pip discovery is not installation-destination control.** `user:true` selects
 user-installed packages, but the canonical updater still runs `pip install
