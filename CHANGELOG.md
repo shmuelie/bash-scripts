@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
 ### Added
 
 - Added the `copilot` provider to `package-update` (`lib/packages/copilot.sh`),
