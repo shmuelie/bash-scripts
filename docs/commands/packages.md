@@ -1,6 +1,6 @@
 ---
 title: Aggregate Package Updates
-description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, and PowerShell resources.
+description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, rustup, and cargo.
 ---
 
 # Aggregate package updates
@@ -31,6 +31,8 @@ All options, including profile names, are validated before native discovery.
 | `uv` | `scope`: `All` (default), `Packages`, or `Tools`. Packages are outdated system distributions; `topLevel` defaults to `true`. Tools use native `uv tool upgrade`, retaining recorded constraints. Tools-only never invokes package helpers. |
 | `vscode` | One bulk target for the default profile, plus each distinct name in `profiles` (array). Profiles reject option-like names, controls, path separators, and shell metacharacters. |
 | `psresource` | Explicit `roots` array, optional wildcard arrays `name`/`exclude`, and optional `repository` override. No roots means skipped; no ambient resource scan. |
+| `rustup` | Installed Rust toolchains (`toolchain:<name>`); no options. Updates each toolchain via `rustup update` and observes `rustc --version`. |
+| `cargo` | Installed Cargo binaries (`crate:<name>`); no options. Prefers per-crate `cargo install-update <name>` when `cargo-install-update` is available; otherwise updates plain crates.io installs via `cargo install -q` and marks git/local-path installs `Skipped`. |
 
 **pip discovery is not installation-destination control.** `user:true` selects
 user-installed packages, but the canonical updater still runs `pip install
@@ -84,6 +86,6 @@ is retained. A warning without an observed increase is Skipped; a silent unchang
 version is Unchanged with an explicit explanation that canonical silent skips
 cannot be distinguished from already-current resources.
 
-This command covers the six integrations above, not unrelated upstream Windows
+This command covers the integrations above, not unrelated upstream Windows
 package providers. Deterministic tests replace all native package operations;
 resource consumer tests use synthetic canonical modules, not live feeds.

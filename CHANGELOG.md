@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added separate `rustup` and `cargo` providers to `package-update`
+  (`lib/packages/rust.sh`), supporting per-toolchain `rustup update` with
+  `rustc --version` observation and per-crate Cargo updates via
+  `cargo-install-update` (falling back to plain crates.io `cargo install -q`
+  while skipping git/local-path installs).
+
 ## [0.6.0] - 2026-12-23
 
 ### Added
