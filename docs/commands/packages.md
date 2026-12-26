@@ -1,13 +1,15 @@
 ---
 title: Aggregate Package Updates
-description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, and PowerShell resources.
+description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, and opt-in APT system upgrades.
 ---
 
 # Aggregate package updates
 
 `package-update` ports the provider-neutral `Shmuelie.PackageManagement` contract.
-It selects all integrations by default, skips unavailable dependencies with a
-reason, and never installs a missing package manager or SDK.
+It selects all user-space integrations by default, skips unavailable dependencies
+with a reason, and never installs a missing package manager or SDK. System
+providers requiring privilege escalation (`apt`) are opt-in and only run when
+explicitly selected with `--provider apt`.
 
 ```bash
 package-update --dry-run --json
@@ -15,6 +17,8 @@ package-update --provider npm --provider pip --confirm
 package-update --exclude-provider vscode --stop-on-failure
 package-update --provider uv --options '{"uv":{"scope":"Tools"}}'
 package-update --provider vscode --options '{"vscode":{"profiles":["Work"]}}'
+package-update --provider apt --dry-run
+package-update --provider apt --confirm --options '{"apt":{"nonInteractive":true}}'
 package-update --provider psresource --options \
   '{"psresource":{"roots":["/home/me/modules"],"name":["My.*"],"exclude":["*.Local"]}}'
 ```
@@ -31,6 +35,7 @@ All options, including profile names, are validated before native discovery.
 | `uv` | `scope`: `All` (default), `Packages`, or `Tools`. Packages are outdated system distributions; `topLevel` defaults to `true`. Tools use native `uv tool upgrade`, retaining recorded constraints. Tools-only never invokes package helpers. |
 | `vscode` | One bulk target for the default profile, plus each distinct name in `profiles` (array). Profiles reject option-like names, controls, path separators, and shell metacharacters. |
 | `psresource` | Explicit `roots` array, optional wildcard arrays `name`/`exclude`, and optional `repository` override. No roots means skipped; no ambient resource scan. |
+| `apt` | **Opt-in** (`--provider apt` required; omitted from bare `package-update`). Read-only `--dry-run` inspects the local cache via unprivileged `apt-get --simulate`. Updates run `apt-get update` and `full-upgrade` (`fullUpgrade`, default `true`) with `--autoremove` (`autoremove`, default `true`) via `sudo --` (or `sudo -n --` when `nonInteractive: true`) when non-root. |
 
 **pip discovery is not installation-destination control.** `user:true` selects
 user-installed packages, but the canonical updater still runs `pip install
@@ -84,6 +89,6 @@ is retained. A warning without an observed increase is Skipped; a silent unchang
 version is Unchanged with an explicit explanation that canonical silent skips
 cannot be distinguished from already-current resources.
 
-This command covers the six integrations above, not unrelated upstream Windows
+This command covers the integrations above, not unrelated upstream Windows
 package providers. Deterministic tests replace all native package operations;
 resource consumer tests use synthetic canonical modules, not live feeds.

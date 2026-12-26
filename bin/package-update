@@ -7,13 +7,15 @@ source "$_SHM_ROOT/lib/utils/package-validation.sh"
 source "$_SHM_ROOT/lib/packages/core.sh"
 source "$_SHM_ROOT/lib/packages/providers.sh"
 source "$_SHM_ROOT/lib/packages/psresource.sh"
+source "$_SHM_ROOT/lib/packages/apt.sh"
 
 usage() {
     cat <<'EOF'
 Usage: package-update [--provider NAME] [--exclude-provider NAME] [options]
 
 Providers: npm, pip, dotnet, uv, vscode, psresource
-  Default: all integrations (unavailable integrations are reported as skipped).
+Opt-in providers: apt (requires explicit --provider apt; uses root/sudo)
+  Default: all user-space integrations (unavailable integrations are reported as skipped).
   Repeat --provider or --exclude-provider to select several providers.
   --options JSON       Provider options; see docs/commands/packages.md.
   --dry-run, --whatif  Read-only discovery; no update calls.
@@ -56,7 +58,9 @@ done
 selected=()
 for provider in "${PACKAGES_PROVIDERS[@]}"; do
     include=0
-    [[ ${#includes[@]} -ne 0 ]] || include=1
+    if [[ ${#includes[@]} -eq 0 ]]; then
+        ! packages_is_default_selected "$provider" || include=1
+    fi
     for name in "${includes[@]}"; do [[ "$name" != "$provider" ]] || include=1; done
     for name in "${excludes[@]}"; do [[ "$name" != "$provider" ]] || include=0; done
     [[ "$include" == 0 ]] || selected+=("$provider")

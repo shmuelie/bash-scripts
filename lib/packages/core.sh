@@ -2,7 +2,7 @@
 # Provider-neutral orchestration, ported from Shmuelie.PackageManagement.
 
 declare -a PACKAGES_PROVIDERS=()
-declare -A PACKAGES_AVAILABLE=() PACKAGES_DISCOVER=() PACKAGES_UPDATE=()
+declare -A PACKAGES_AVAILABLE=() PACKAGES_DISCOVER=() PACKAGES_UPDATE=() PACKAGES_DEFAULT_SELECTED=()
 : "${PACKAGES_CONFIRM:=0}"
 : "${PACKAGES_STOP_ON_FAILURE:=0}"
 
@@ -12,6 +12,11 @@ packages_register() {
     PACKAGES_AVAILABLE["$provider"]="$2"
     PACKAGES_DISCOVER["$provider"]="$3"
     PACKAGES_UPDATE["$provider"]="$4"
+    PACKAGES_DEFAULT_SELECTED["$provider"]="${5:-1}"
+}
+
+packages_is_default_selected() {
+    [[ "${PACKAGES_DEFAULT_SELECTED[$1]:-1}" == 1 ]]
 }
 
 # Keep stdout exclusively structured, while retaining and relaying diagnostics.
