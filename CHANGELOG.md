@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added the `copilot` provider to `package-update` (`lib/packages/copilot.sh`),
+  supporting explicit `channel` selection (`stable` default, or `prerelease`),
+  Copilot CLI version observation, and bulk plugin updates via
+  `copilot-plugin update --all` when plugins are installed.
 - Added separate `rustup` and `cargo` providers to `package-update`
   (`lib/packages/rust.sh`), supporting per-toolchain `rustup update` with
   `rustc --version` observation and per-crate Cargo updates via
