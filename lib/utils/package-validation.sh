@@ -19,6 +19,18 @@ package_validate_dotnet() {
         { log_error "Invalid .NET package identifier: $name"; return 1; }
 }
 
+package_validate_cargo() {
+    local LC_ALL=C name="$1"
+    [[ ${#name} -ge 1 && ${#name} -le 64 && "$name" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] ||
+        { log_error "Invalid Cargo crate identifier: $name"; return 1; }
+}
+
+package_validate_rustup_toolchain() {
+    local LC_ALL=C name="$1"
+    [[ -n "$name" && "$name" != -* && "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
+        { log_error "Invalid rustup toolchain identifier: $name"; return 1; }
+}
+
 package_validate_profile() {
     local LC_ALL=C name="$1" unsafe='[<>&|%!^`"()]'
     [[ -n "${name// /}" && ${#name} -le 256 && "$name" != -* &&

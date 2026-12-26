@@ -8,7 +8,7 @@ setup() {
     : > "$CALL_LOG"
     export PATH="$WORK/bin:$REPO_ROOT/bin:$PATH"
     # Every optional integration is shadowed, so no real inventory/update runs.
-    for tool in npm pip uv dotnet code pwsh apt-get sudo; do stub "$tool" 'echo "Unexpected native invocation" >&2; exit 99'; done
+    for tool in npm pip uv dotnet code pwsh copilot rustup cargo apt-get sudo; do stub "$tool" 'echo "Unexpected native invocation" >&2; exit 99'; done
 }
 
 teardown() { rm -rf "$WORK"; }
@@ -105,16 +105,20 @@ aggregate() {
     stub dotnet 'exit 0'
     stub uv '[[ "$1" != pip ]] || echo "[]"'
     stub code 'exit 0'
+    stub copilot 'case "$1" in --version) echo "GitHub Copilot CLI 1.0.0.";; plugin) echo "[]";; update) exit 0;; esac'
+    stub rustup 'echo "no installed toolchains"'
+    stub cargo 'exit 0'
     run aggregate
     [ "$status" -eq 0 ]
-    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource ]
+    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource,copilot,rustup,cargo ]
     [ "$(jq -r '[.[]|select(.provider=="dotnet" or .provider=="psresource")|.status]|join(",")' "$WORK/results.json")" = Skipped,Skipped ]
     ! grep -q '^pwsh:' "$CALL_LOG"
     run bash -c '
         source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/utils/package-validation.sh"
         source "$REPO_ROOT/lib/packages/core.sh"; source "$REPO_ROOT/lib/packages/providers.sh"
+        source "$REPO_ROOT/lib/packages/copilot.sh"; source "$REPO_ROOT/lib/packages/rust.sh"
         have_cmd() { return 1; }
-        packages_run "{}" npm pip dotnet uv vscode > "$WORK/missing.json"
+        packages_run "{}" npm pip dotnet uv vscode copilot rustup cargo > "$WORK/missing.json"
     '
     [ "$status" -eq 0 ]
     [ "$(jq -rs 'all(.[]; .status=="Skipped" and (.reason|length>0))' "$WORK/missing.json")" = true ]
@@ -266,15 +270,178 @@ aggregate() {
     [ "$(grep -c -- 'code:--update-extensions' "$CALL_LOG")" -eq 1 ]
 }
 
+@test "copilot defaults to stable channel, previews read-only, and updates CLI and plugins" {
+    stub copilot-plugin 'echo "Unrelated helper on PATH should not be called" >&2; exit 99'
+    stub copilot 'case "$1 $2" in
+        "--version ") if [[ -f "$WORK/cli_updated" ]]; then echo "GitHub Copilot CLI 1.1.0."; else echo "GitHub Copilot CLI 1.0.0."; fi
+            echo "Run '\''copilot update'\'' to check for updates.";;
+        "plugin list") v=0.1.0; [[ ! -f "$WORK/plugins_updated" ]] || v=0.2.0
+            printf "[{\"name\":\"demo\",\"marketplace\":\"mkt\",\"version\":\"%s\",\"enabled\":true,\"source\":\"marketplace\"}]\n" "$v";;
+        "update stable") touch "$WORK/cli_updated";;
+        "plugin update") touch "$WORK/plugins_updated";;
+        *) exit 99;;
+    esac'
+    run aggregate --provider copilot --dry-run
+    [ "$status" -eq 0 ]
+    [ "$(jq -r 'map(.target)|join(",")' "$WORK/results.json")" = cli:copilot,plugins:all ]
+    [ "$(jq -r 'map(.status)|join(",")' "$WORK/results.json")" = Preview,Preview ]
+    [ "$(jq -r '.[0].previousVersion' "$WORK/results.json")" = 1.0.0 ]
+    [ "$(jq -r '.[1].previousInventory[0].version' "$WORK/results.json")" = 0.1.0 ]
+    ! grep -q '^copilot:update\|^copilot:plugin update' "$CALL_LOG"
+    run aggregate --provider copilot
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.[0] | [.target,.status,.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = cli:copilot,Updated,1.0.0,1.1.0 ]
+    [ "$(jq -r '.[1] | [.target,.status,.resultingInventory[0].version] | join(",")' "$WORK/results.json")" = plugins:all,Updated,0.2.0 ]
+    [ "$(jq -r '.[1].resultingVersion' "$WORK/results.json")" = null ]
+    grep -qx 'copilot:update stable' "$CALL_LOG"
+    grep -qx 'copilot:plugin update --all' "$CALL_LOG"
+    ! grep -q '^copilot-plugin:' "$CALL_LOG"
+}
+
+@test "copilot honors explicit channel, omits plugins when none installed, and rejects invalid channel" {
+    run aggregate --provider copilot --options '{"copilot":{"channel":"nightly"}}'
+    [ "$status" -ne 0 ]
+    [ ! -s "$CALL_LOG" ]
+    stub copilot 'case "$1 $2" in
+        "--version ") echo "GitHub Copilot CLI 1.0.130-12.";;
+        "plugin list") echo "[{\"name\":\"core\",\"version\":\"1.0.0\",\"enabled\":true,\"source\":\"builtin\"}]";;
+        "update prerelease") exit 0;;
+        *) exit 99;;
+    esac'
+    run aggregate --provider copilot --options '{"copilot":{"channel":"prerelease"}}'
+    [ "$status" -eq 0 ]
+    [ "$(jq length "$WORK/results.json")" -eq 1 ]
+    [ "$(jq -r '.[0] | [.target,.status,.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = cli:copilot,Unchanged,1.0.130-12,1.0.130-12 ]
+    grep -qx 'copilot:update prerelease' "$CALL_LOG"
+    ! grep -q '^copilot:plugin update' "$CALL_LOG"
+}
+
+@test "copilot failures remain failed and honor fail-fast" {
+    stub copilot 'case "$1 $2" in
+        "--version ") echo "GitHub Copilot CLI 1.0.0.";;
+        "plugin list") echo "[{\"name\":\"demo\",\"marketplace\":\"mkt\",\"version\":\"0.1.0\",\"enabled\":true,\"source\":\"marketplace\"}]";;
+        "update stable") echo "network error" >&2; exit 42;;
+        "plugin update") exit 0;;
+        *) exit 99;;
+    esac'
+    run aggregate --provider copilot --stop-on-failure
+    [ "$status" -ne 0 ]
+    [ "$(jq length "$WORK/results.json")" -eq 1 ]
+    [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
+    ! grep -q '^copilot:plugin update' "$CALL_LOG"
+}
+
+@test "rustup previews installed toolchains and observes post-update rustc versions" {
+    stub rustup 'case "$1" in
+        toolchain) printf "stable-x86_64-unknown-linux-gnu (default)\nnightly-x86_64-unknown-linux-gnu\n";;
+        run)
+            case "$2" in
+                stable-x86_64-unknown-linux-gnu)
+                    if [[ -f "$WORK/updated_stable" ]]; then echo "rustc 1.85.0 (222222222 2025-02-20)"; else echo "rustc 1.84.1 (111111111 2025-01-27)"; fi;;
+                nightly-x86_64-unknown-linux-gnu)
+                    echo "rustc 1.86.0-nightly (333333333 2025-02-20)";;
+                *) exit 99;;
+            esac;;
+        update) [[ "$2" != stable-x86_64-unknown-linux-gnu ]] || touch "$WORK/updated_stable";;
+        *) exit 99;;
+    esac'
+    run aggregate --provider rustup --dry-run
+    [ "$status" -eq 0 ]
+    [ "$(jq -r 'map(.target)|join(",")' "$WORK/results.json")" = toolchain:stable-x86_64-unknown-linux-gnu,toolchain:nightly-x86_64-unknown-linux-gnu ]
+    [ "$(jq -r 'map(.status)|join(",")' "$WORK/results.json")" = Preview,Preview ]
+    ! grep -q '^rustup:update' "$CALL_LOG"
+    run aggregate --provider rustup
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.[0] | [.status,.previousVersion,.resultingVersion] | join("|")' "$WORK/results.json")" = 'Updated|1.84.1 (111111111 2025-01-27)|1.85.0 (222222222 2025-02-20)' ]
+    [ "$(jq -r '.[1].status' "$WORK/results.json")" = Unchanged ]
+    grep -qx 'rustup:update stable-x86_64-unknown-linux-gnu' "$CALL_LOG"
+    grep -qx 'rustup:update nightly-x86_64-unknown-linux-gnu' "$CALL_LOG"
+}
+
+@test "cargo prefers per-crate cargo-install-update when available including git installs" {
+    stub cargo-install-update 'exit 0'
+    stub cargo 'case "$1" in
+        install)
+            if [[ "$2" == --list ]]; then
+                rg_v=14.1.0; [[ ! -f "$WORK/updated_rg" ]] || rg_v=14.1.1
+                rev=aaaa1111; [[ ! -f "$WORK/updated_fork" ]] || rev=bbbb2222
+                printf "ripgrep v%s:\n    rg\nmy-fork v0.3.0 (https://github.com/example/fork#%s):\n    my-fork\n" "$rg_v" "$rev"
+            else exit 99; fi;;
+        install-update)
+            case "$2" in
+                ripgrep) touch "$WORK/updated_rg";;
+                my-fork) touch "$WORK/updated_fork";;
+                *) exit 99;;
+            esac;;
+        *) exit 99;;
+    esac'
+    run aggregate --provider cargo --dry-run
+    [ "$status" -eq 0 ]
+    [ "$(jq -r 'map(.target)|join(",")' "$WORK/results.json")" = crate:ripgrep,crate:my-fork ]
+    [ "$(jq -r 'map(.status)|join(",")' "$WORK/results.json")" = Preview,Preview ]
+    ! grep -q '^cargo:install-update' "$CALL_LOG"
+    run aggregate --provider cargo
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.[0] | [.status,.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = Updated,14.1.0,14.1.1 ]
+    [ "$(jq -r '.[1] | [.status,.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = Updated,0.3.0+aaaa1111,0.3.0+bbbb2222 ]
+    grep -qx 'cargo:install-update ripgrep' "$CALL_LOG"
+    grep -qx 'cargo:install-update my-fork' "$CALL_LOG"
+    ! grep -q '^cargo:install -q' "$CALL_LOG"
+}
+
+@test "cargo fallback updates crates.io installs and skips git and local-path installs" {
+    # Ensure cargo-install-update is absent from PATH even if installed on the host.
+    local clean_path="$WORK/bin:$REPO_ROOT/bin" dir
+    IFS=: read -ra dirs <<< "$PATH"
+    for dir in "${dirs[@]}"; do
+        [[ -z "$dir" || "$dir" == "$WORK/bin" || "$dir" == "$REPO_ROOT/bin" ]] && continue
+        [[ -x "$dir/cargo-install-update" ]] && continue
+        clean_path+=":$dir"
+    done
+    PATH="$clean_path"
+    stub cargo 'case "$1" in
+        install)
+            if [[ "$2" == --list ]]; then
+                rg_v=14.1.0; [[ ! -f "$WORK/updated_rg" ]] || rg_v=14.1.1
+                printf "ripgrep v%s:\n    rg\nlocal-tool v0.1.0 (/tmp/local-tool):\n    local-tool\ngit-tool v0.2.0 (https://github.com/example/git-tool#abcdef12):\n    git-tool\n" "$rg_v"
+            elif [[ "$2" == -q && "$3" == ripgrep ]]; then
+                touch "$WORK/updated_rg"
+            else exit 99; fi;;
+        *) exit 99;;
+    esac'
+    run aggregate --provider cargo
+    [ "$status" -eq 0 ]
+    [ "$(jq -r 'map(.target)|join(",")' "$WORK/results.json")" = crate:ripgrep,crate:local-tool,crate:git-tool ]
+    [ "$(jq -r 'map(.status)|join(",")' "$WORK/results.json")" = Updated,Skipped,Skipped ]
+    [ "$(jq -r '.[0] | [.previousVersion,.resultingVersion] | join(",")' "$WORK/results.json")" = 14.1.0,14.1.1 ]
+    grep -qx 'cargo:install -q ripgrep' "$CALL_LOG"
+    ! grep -q 'local-tool\|git-tool' "$CALL_LOG"
+}
+
+@test "cargo failed update and unrecognized inventory remain failed" {
+    stub cargo 'case "$1" in install) if [[ "$2" == --list ]]; then echo "malformed line"; else exit 99; fi;; esac'
+    run aggregate --provider cargo
+    [ "$status" -ne 0 ]
+    [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
+    stub cargo-install-update 'exit 0'
+    stub cargo 'case "$1" in install) printf "ripgrep v14.1.0:\n    rg\n";; install-update) echo "build failed" >&2; exit 42;; esac'
+    run aggregate --provider cargo
+    [ "$status" -ne 0 ]
+    [ "$(jq -r '.[0].status' "$WORK/results.json")" = Failed ]
+}
+
 @test "apt is omitted from default run and previews read-only without sudo when opted in" {
     stub npm 'echo "{}"'
     stub pip 'echo "[]"'
     stub dotnet 'exit 0'
     stub uv '[[ "$1" != pip ]] || echo "[]"'
     stub code 'exit 0'
+    stub copilot 'case "$1" in --version) echo "GitHub Copilot CLI 1.0.0.";; plugin) echo "[]";; update) exit 0;; esac'
+    stub rustup 'echo "no installed toolchains"'
+    stub cargo 'exit 0'
     run aggregate
     [ "$status" -eq 0 ]
-    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource ]
+    [ "$(jq -r 'map(.provider)|join(",")' "$WORK/results.json")" = npm,pip,dotnet,uv,vscode,psresource,copilot,rustup,cargo ]
     ! grep -q '^apt-get:\|^sudo:' "$CALL_LOG"
 
     stub apt-get 'case "$1 $2" in

@@ -160,7 +160,7 @@ EOF
 @test "enumerated option values are identical in both shells" {
     for shell in bash zsh; do
         complete_for "$shell" package-update --provider ''
-        [ "$output" = $'npm\npip\ndotnet\nuv\nvscode\npsresource\napt' ]
+        [ "$output" = $'npm\npip\ndotnet\nuv\nvscode\npsresource\ncopilot\nrustup\ncargo\napt' ]
         complete_for "$shell" package-update --exclude-provider uv
         [ "$output" = uv ]
         complete_for "$shell" dotnet-sdk-install --architecture ''

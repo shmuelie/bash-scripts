@@ -282,7 +282,7 @@ _shm_completion_value() {
         start-copilot:--choice|copilot-launch-plan:--choice) _shm_value=text ;;
         start-copilot:--extension-preload|copilot-launch-plan:--extension-preload) _shm_value='file' ;;
         start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config) _shm_value=mcp-config ;;
-        package-update:--provider|package-update:--exclude-provider) _shm_value='enum:npm pip dotnet uv vscode psresource apt' ;;
+        package-update:--provider|package-update:--exclude-provider) _shm_value='enum:npm pip dotnet uv vscode psresource copilot rustup cargo apt' ;;
         package-update:--options) _shm_value=text ;;
         pip-package:--state) _shm_value='enum:any outdated uptodate' ;;
         dotnet-sdk-install:--channel) _shm_value='enum:LTS STS' ;;

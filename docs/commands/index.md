@@ -14,5 +14,5 @@ Reference documentation for every command family shipped in `bin/`. All commands
 | [Dev Tunnels](devtunnel.md) | Accounts, tunnel/port/access management, foreground hosting/connections, tokens, and diagnostics |
 | [Node.js](node.md) | `nvm.sh` Node versions and aliases, global npm packages, and Azure DevOps npm credentials |
 | [.NET SDK](dotnet-sdk.md) | Verified user-local Microsoft .NET SDK installation without implicit `PATH` mutations |
-| [Package Updates](packages.md) | Provider-neutral updates across npm, pip, .NET tools, uv, VS Code extensions, PowerShell resources, and opt-in APT |
+| [Package Updates](packages.md) | Provider-neutral updates across npm, pip, .NET tools, uv, VS Code extensions, PowerShell resources, Copilot CLI, rustup, cargo, and opt-in APT |
 | [Utilities](utilities.md) | `.NET`, Python, VS Code, terminal recovery/config, systemd services, `perf` diagnostics, and installed-app inventory |

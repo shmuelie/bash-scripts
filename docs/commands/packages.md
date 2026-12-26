@@ -1,6 +1,6 @@
 ---
 title: Aggregate Package Updates
-description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, and opt-in APT system upgrades.
+description: Provider-neutral package-update wrapper across npm, pip, .NET global tools, uv, VS Code extensions, PowerShell resources, Copilot CLI, rustup, cargo, and opt-in APT system upgrades.
 ---
 
 # Aggregate package updates
@@ -17,6 +17,7 @@ package-update --provider npm --provider pip --confirm
 package-update --exclude-provider vscode --stop-on-failure
 package-update --provider uv --options '{"uv":{"scope":"Tools"}}'
 package-update --provider vscode --options '{"vscode":{"profiles":["Work"]}}'
+package-update --provider copilot --options '{"copilot":{"channel":"prerelease"}}'
 package-update --provider apt --dry-run
 package-update --provider apt --confirm --options '{"apt":{"nonInteractive":true}}'
 package-update --provider psresource --options \
@@ -35,6 +36,9 @@ All options, including profile names, are validated before native discovery.
 | `uv` | `scope`: `All` (default), `Packages`, or `Tools`. Packages are outdated system distributions; `topLevel` defaults to `true`. Tools use native `uv tool upgrade`, retaining recorded constraints. Tools-only never invokes package helpers. |
 | `vscode` | One bulk target for the default profile, plus each distinct name in `profiles` (array). Profiles reject option-like names, controls, path separators, and shell metacharacters. |
 | `psresource` | Explicit `roots` array, optional wildcard arrays `name`/`exclude`, and optional `repository` override. No roots means skipped; no ambient resource scan. |
+| `copilot` | Updates the GitHub Copilot CLI (`cli:copilot`) using `channel` (`stable` default, or `prerelease`) and runs one bulk `copilot-plugin update --all` target (`plugins:all`) when plugins are installed. |
+| `rustup` | Installed Rust toolchains (`toolchain:<name>`); no options. Updates each toolchain via `rustup update` and observes `rustc --version`. |
+| `cargo` | Installed Cargo binaries (`crate:<name>`); no options. Prefers per-crate `cargo install-update <name>` when `cargo-install-update` is available; otherwise updates plain crates.io installs via `cargo install -q` and marks git/local-path installs `Skipped`. |
 | `apt` | **Opt-in** (`--provider apt` required; omitted from bare `package-update`). Read-only `--dry-run` inspects the local cache via unprivileged `apt-get --simulate`. Updates run `apt-get update` and `full-upgrade` (`fullUpgrade`, default `true`) with `--autoremove` (`autoremove`, default `true`) via `sudo --` (or `sudo -n --` when `nonInteractive: true`) when non-root. |
 
 **pip discovery is not installation-destination control.** `user:true` selects
