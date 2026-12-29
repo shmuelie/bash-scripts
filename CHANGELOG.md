@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added `.github/workflows/cleanup-pr-caches.yml` to automatically delete
+  GitHub Actions caches scoped to closed pull request refs.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
