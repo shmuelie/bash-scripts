@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# tmux-resurrect-copilot-save — @resurrect-hook-post-save-layout helper that
+# captures active Copilot CLI sessions per tmux pane and rewrites the resurrect
+# snapshot to invoke tmux-restore-copilot.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/copilot/copilot-common.sh"
+source "$_SHM_ROOT/lib/copilot/tmux-resurrect.sh"
+
+tmux_resurrect_copilot_save "$@"

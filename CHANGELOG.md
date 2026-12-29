@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added `tmux-resurrect-copilot-save` and `tmux-restore-copilot`
+  (`lib/copilot/tmux-resurrect.sh`) to capture live Copilot CLI session UUIDs
+  and flags per tmux pane during `tmux-resurrect` saves, stagger pane restores,
+  clean stale dead-PID session locks, guard against live locks, and fall back
+  cleanly to an interactive shell if a session is missing.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

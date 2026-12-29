@@ -181,6 +181,8 @@ EOF
         [ "$output" = $'local\nglobal\nsystem' ]
         complete_for "$shell" git-worktree-new -k ''
         [ "$output" = $'user\nfeature\nrelease' ]
+        complete_for "$shell" tmux-restore-copilot --mode ''
+        [ "$output" = $'start-copilot\ncopilot' ]
     done
     no_native_calls
 }
