@@ -19,7 +19,8 @@ _shm_completion_commands() {
         git-worktree-update git-worktree-update-all in-location installed-apps \
         is-elevated is-ssh-session node-alias node-version npm-package nvm-config \
         package-update perf-record pip-package repair-global-json reset-terminal \
-        service-process start-copilot start-vscode terminal-config uv-package \
+        service-process start-copilot start-vscode terminal-config \
+        tmux-restore-copilot tmux-resurrect-copilot-save uv-package \
         uv-tool vscode-chat vscode-ext
 }
 
@@ -152,6 +153,10 @@ _shm_completion_contract() {
             else
                 _shm_options+=' --json'
             fi ;;
+        tmux-resurrect-copilot-save)
+            _shm_options+=" --delay --stagger $preview $verbose" ;;
+        tmux-restore-copilot)
+            _shm_options+=" --session-id --mode --delay --shell $preview $verbose" ;;
         node-version)
             _shm_subcommands='list current available install uninstall use'
             [[ "$_shm_operation" != use ]] || _shm_options+=' --latest' ;;
@@ -282,6 +287,10 @@ _shm_completion_value() {
         start-copilot:--choice|copilot-launch-plan:--choice) _shm_value=text ;;
         start-copilot:--extension-preload|copilot-launch-plan:--extension-preload) _shm_value='file' ;;
         start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config) _shm_value=mcp-config ;;
+        tmux-resurrect-copilot-save:--delay|tmux-resurrect-copilot-save:--stagger|tmux-restore-copilot:--session-id|tmux-restore-copilot:--delay)
+            _shm_value=text ;;
+        tmux-restore-copilot:--mode) _shm_value='enum:start-copilot copilot' ;;
+        tmux-restore-copilot:--shell) _shm_value=executable ;;
         package-update:--provider|package-update:--exclude-provider) _shm_value='enum:npm pip dotnet uv vscode psresource copilot rustup cargo apt' ;;
         package-update:--options) _shm_value=text ;;
         pip-package:--state) _shm_value='enum:any outdated uptodate' ;;
@@ -300,6 +309,7 @@ _shm_completion_value() {
 _shm_completion_equals_allowed() {
     case "$_shm_cmd:$1" in
         dev-tunnel:*) _shm_completion_value "$1"; [[ -n "$_shm_value" ]]; return $? ;;
+        tmux-resurrect-copilot-save:--delay|tmux-resurrect-copilot-save:--stagger|tmux-restore-copilot:--session-id|tmux-restore-copilot:--mode|tmux-restore-copilot:--delay|tmux-restore-copilot:--shell) return 0 ;;
         start-copilot:--model|copilot-launch-plan:--model|start-copilot:--change-dir|copilot-launch-plan:--change-dir|start-copilot:--prompt|copilot-launch-plan:--prompt|start-copilot:--interactive|copilot-launch-plan:--interactive|start-copilot:--auto-tier|copilot-launch-plan:--auto-tier|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--mouse|copilot-launch-plan:--mouse|start-copilot:--sync-session|copilot-launch-plan:--sync-session|start-copilot:--decision|copilot-launch-plan:--decision|start-copilot:--choice|copilot-launch-plan:--choice|start-copilot:--extension-preload|copilot-launch-plan:--extension-preload|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--prefer-version|copilot-launch-plan:--prefer-version|copilot-mcp:--tools|git-worktree-remove:--delete-branch) return 0 ;;
     esac
     return 1
@@ -458,6 +468,7 @@ _shm_completion_operand() {
         git-sync) [[ "$_shm_position" != 0 ]] || _shm_kind=remote ;;
         git-repo-switch) [[ "$_shm_position" != 0 ]] || _shm_kind='repo-name' ;;
         git-restore|start-vscode) _shm_kind='file' ;;
+        tmux-resurrect-copilot-save) [[ "$_shm_position" != 0 ]] || _shm_kind='file' ;;
         copilot-session)
             case "$_shm_operation:$_shm_position" in
                 resume:0|rename:0|remove:*) _shm_kind=session ;;

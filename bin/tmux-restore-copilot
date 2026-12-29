@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# tmux-restore-copilot — tmux-resurrect pane restore wrapper for Copilot CLI
+# sessions. Cleans stale dead-PID locks, guards against live locks, optionally
+# staggers startup, and execs start-copilot or copilot to resume the session.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/copilot/copilot-common.sh"
+source "$_SHM_ROOT/lib/copilot/tmux-resurrect.sh"
+
+tmux_restore_copilot "$@"

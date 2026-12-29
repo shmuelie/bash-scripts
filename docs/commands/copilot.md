@@ -18,6 +18,7 @@ worktree-move identity, without launching a picker or the native CLI.
 | Area | Command |
 |---|---|
 | Launcher | `start-copilot`, `copilot-launch-plan` |
+| tmux-resurrect | `tmux-resurrect-copilot-save`, `tmux-restore-copilot` |
 | Sessions | `copilot-session list/select/resume/rename/remove/import` |
 | Session maintenance | `copilot-session-maintenance merge/compress/repair-events` |
 | Plugins | `copilot-plugin list/install/update/uninstall/enable/disable` |
@@ -438,6 +439,37 @@ Markdown links, absolute/traversing paths, missing bodies, linked paths, and
 non-file bodies are rejected. The generated index and all body copies are read
 back and verified before source removal; nested `index.md` files remain ordinary
 checkpoint bodies.
+
+## tmux-resurrect session capture and restore
+
+`tmux-resurrect-copilot-save` and `tmux-restore-copilot` preserve exact Copilot
+CLI session UUIDs across `tmux-resurrect` save/restore cycles without colliding
+when multiple panes share a working directory or re-running one-shot flags.
+
+Add the post-save hook to `~/.tmux.conf`:
+
+```tmux
+set -g @resurrect-hook-post-save-layout 'tmux-resurrect-copilot-save'
+```
+
+- **`tmux-resurrect-copilot-save`** inspects active
+  `${COPILOT_HOME:-$HOME/.copilot}/session-state/*/inuse.<pid>.lock` files,
+  traces each live `copilot` process up to its tmux `pane_pid`, distinguishes
+  `start-copilot` vs raw `copilot`, preserves user flags (such as `--model`,
+  `--agent`, `--mode`, `--remote`, `--no-allow-all`), strips conflicting or
+  one-shot flags (`--no-resume`, `--resume-latest`, `--resume-session`,
+  `--resume`, `--session-id`, `--continue`, `-p`/`--prompt`, `-i`/`--interactive`,
+  and positional autopilot prompts), and atomically rewrites matching `pane`
+  rows to invoke `tmux-restore-copilot`. When multiple Copilot panes are
+  captured, startup is staggered by `--delay`/`--stagger` (default `2` seconds
+  per additional pane; pass `0` or set `SHM_TMUX_RESURRECT_COPILOT_DELAY=0` to
+  disable).
+- **`tmux-restore-copilot`** removes stale dead-PID `inuse.<pid>.lock` files
+  (only when `/proc/<pid>` is missing or not a `copilot` process), aborts
+  cleanly to the interactive shell if a live `copilot` process already holds
+  the session or if the session directory no longer exists, waits for any
+  `--delay`, and `exec`s `start-copilot --resume-session <uuid> [flags]` (or
+  `copilot --resume <uuid> [flags]`).
 
 ## Requirements
 
