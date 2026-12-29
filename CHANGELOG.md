@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added `.github/workflows/cleanup-pr-caches.yml` to automatically delete
+  GitHub Actions caches scoped to closed pull request refs.
 - Added `tmux-resurrect-copilot-save` and `tmux-restore-copilot`
   (`lib/copilot/tmux-resurrect.sh`) to capture live Copilot CLI session UUIDs
   and flags per tmux pane during `tmux-resurrect` saves, stagger pane restores,
