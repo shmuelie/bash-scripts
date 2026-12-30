@@ -313,6 +313,19 @@ _tmux_resurrect_split_pane_line() {
     return 0
 }
 
+# _tmux_resurrect_extract_lock_pid FILENAME — print positive integer PID from
+# an inuse.<pid>.lock or inuse.<pid>.hold filename; return 1 otherwise.
+_tmux_resurrect_extract_lock_pid() {
+    local name="$1" pid=''
+    case "$name" in
+        inuse.*.lock) pid="${name#inuse.}"; pid="${pid%.lock}" ;;
+        inuse.*.hold) pid="${name#inuse.}"; pid="${pid%.hold}" ;;
+        *) return 1 ;;
+    esac
+    [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 0 ]] || return 1
+    printf '%s\n' "$pid"
+}
+
 # _tmux_resurrect_file_mtime PATH — print integer epoch mtime (0 on failure).
 _tmux_resurrect_file_mtime() {
     local path="$1" mtime=''
@@ -440,22 +453,20 @@ EOF
         return 0
     fi
 
-    # Walk active inuse.<pid>.lock files and trace ancestor PIDs up to pane_pid.
+    # Walk active inuse.<pid>.lock and inuse.<pid>.hold files and trace ancestor PIDs up to pane_pid.
     local -A pane_session=() pane_mode=() pane_flags_serialized=() pane_mtime=()
     local lock_file lock_name lock_pid session_id session_dir cur_pid ppid depth matched_pane_key
     local -a chain=()
     local mtime prev_mtime mode chain_pid start_idx
     local -a raw_args=()
     shopt -s nullglob
-    local -a lock_files=("$state_dir"/*/inuse.*.lock)
+    local -a lock_files=("$state_dir"/*/inuse.*.lock "$state_dir"/*/inuse.*.hold)
     shopt -u nullglob
 
     for lock_file in "${lock_files[@]}"; do
         [[ -f "$lock_file" && ! -L "$lock_file" ]] || continue
         lock_name="${lock_file##*/}"
-        lock_pid="${lock_name#inuse.}"
-        lock_pid="${lock_pid%.lock}"
-        [[ "$lock_pid" =~ ^[0-9]+$ && "$lock_pid" -gt 0 ]] || continue
+        lock_pid="$(_tmux_resurrect_extract_lock_pid "$lock_name")" || continue
 
         session_dir="${lock_file%/*}"
         session_id="${session_dir##*/}"
@@ -726,18 +737,16 @@ EOF
         return 0
     fi
 
-    # Inspect inuse.<pid>.lock files for this session.
+    # Inspect inuse.<pid>.lock and inuse.<pid>.hold files for this session.
     shopt -s nullglob
-    local -a locks=("$session_dir"/inuse.*.lock)
+    local -a locks=("$session_dir"/inuse.*.lock "$session_dir"/inuse.*.hold)
     shopt -u nullglob
     local lock_file lock_name lock_pid
     local -a stale_locks=()
     for lock_file in "${locks[@]}"; do
         [[ -e "$lock_file" && ! -L "$lock_file" ]] || continue
         lock_name="${lock_file##*/}"
-        lock_pid="${lock_name#inuse.}"
-        lock_pid="${lock_pid%.lock}"
-        [[ "$lock_pid" =~ ^[0-9]+$ && "$lock_pid" -gt 0 ]] || continue
+        lock_pid="$(_tmux_resurrect_extract_lock_pid "$lock_name")" || continue
         if _tmux_resurrect_pid_is_copilot "$lock_pid"; then
             log_warn "Copilot session '$session_id' is already held by live copilot process $lock_pid; falling back to interactive shell."
             _tmux_resurrect_exec_fallback_shell "$fallback_shell"
