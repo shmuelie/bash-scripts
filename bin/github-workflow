@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# github-workflow — list and dispatch GitHub Actions workflows via gh.
+# Ported from Shmuelie.GitHub (Get-GitHubWorkflow, Start-GitHubWorkflow).
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/github/github-common.sh"
+source "$_SHM_ROOT/lib/github/github-releases-actions.sh"
+
+github_workflow_main "$@"

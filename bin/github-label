@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# github-label — list and upsert GitHub repository labels via gh.
+# Ported from Shmuelie.GitHub (Get-GitHubLabel, Set-GitHubLabel).
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/github/github-common.sh"
+source "$_SHM_ROOT/lib/github/github-issues.sh"
+
+github_label_main "$@"

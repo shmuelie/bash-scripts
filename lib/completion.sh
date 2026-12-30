@@ -16,7 +16,9 @@ _shm_completion_commands() {
         git-worktree-lock git-worktree-move git-worktree-new git-worktree-path \
         git-worktree-prune git-worktree-remove git-worktree-repair \
         git-worktree-root git-worktree-switch git-worktree-unlock \
-        git-worktree-update git-worktree-update-all in-location installed-apps \
+        git-worktree-update git-worktree-update-all github-account \
+        github-issue github-label github-milestone github-pr github-release \
+        github-repo github-run github-workflow in-location installed-apps \
         is-elevated is-ssh-session node-alias node-version npm-package nvm-config \
         package-update perf-record pip-package repair-global-json reset-terminal \
         service-process start-copilot start-vscode terminal-config \
@@ -157,6 +159,68 @@ _shm_completion_contract() {
             _shm_options+=" --delay --stagger $preview $verbose" ;;
         tmux-restore-copilot)
             _shm_options+=" --session-id --mode --delay --shell $preview $verbose" ;;
+        github-account)
+            _shm_subcommands='list switch'
+            case "$_shm_operation" in
+                list) _shm_options+=' --hostname --active-only --json' ;;
+                switch) _shm_options+=" --hostname --json $preview" ;;
+            esac ;;
+        github-repo)
+            _shm_subcommands='list view'
+            case "$_shm_operation" in
+                list) _shm_options+=' --owner --fork --source --archived --visibility --limit --account --hostname --json' ;;
+                view) _shm_options+=' --account --hostname --json' ;;
+            esac ;;
+        github-issue)
+            _shm_subcommands='list view create edit close'
+            case "$_shm_operation" in
+                list) _shm_options+=' --repo -R --state --label --assignee --author --milestone --search --limit --account --hostname --json' ;;
+                view) _shm_options+=' --repo -R --account --hostname --json' ;;
+                create) _shm_options+=" --title --body --label --assignee --milestone --repo -R --account --hostname --json $preview" ;;
+                edit) _shm_options+=" --title --body --add-label --remove-label --add-assignee --remove-assignee --milestone --repo -R --account --hostname --json $preview" ;;
+                close) _shm_options+=" --reason --comment --repo -R --account --hostname --json $preview" ;;
+            esac ;;
+        github-label)
+            _shm_subcommands='list set'
+            case "$_shm_operation" in
+                list) _shm_options+=' --repo -R --search --limit --account --hostname --json' ;;
+                set) _shm_options+=" --description --color --repo -R --account --hostname --json $preview" ;;
+            esac ;;
+        github-milestone)
+            _shm_subcommands='list'
+            [[ "$_shm_operation" != list ]] || _shm_options+=' --repo -R --state --account --hostname --json' ;;
+        github-pr)
+            _shm_subcommands='list view create edit checks merge close'
+            case "$_shm_operation" in
+                list) _shm_options+=' --repo -R --state --base --head --author --assignee --label --draft --search --limit --account --hostname --json' ;;
+                view) _shm_options+=' --repo -R --account --hostname --json' ;;
+                create) _shm_options+=" --title --body --base --head --draft --label --reviewer --assignee --repo -R --account --hostname --json $preview" ;;
+                edit) _shm_options+=" --title --body --base --add-label --remove-label --add-reviewer --remove-reviewer --add-assignee --remove-assignee --repo -R --account --hostname --json $preview" ;;
+                checks) _shm_options+=' --required --repo -R --account --hostname --json' ;;
+                merge) _shm_options+=" --method --delete-branch --auto --subject --body --repo -R --account --hostname --yes --confirm --json $preview" ;;
+                close) _shm_options+=" --comment --delete-branch --repo -R --account --hostname --json $preview" ;;
+            esac ;;
+        github-release)
+            _shm_subcommands='list view create delete'
+            case "$_shm_operation" in
+                list) _shm_options+=' --repo -R --exclude-drafts --exclude-prereleases --limit --account --hostname --json' ;;
+                view) _shm_options+=' --repo -R --account --hostname --json' ;;
+                create) _shm_options+=" --target --title --notes --generate-notes --draft --prerelease --verify-tag --asset --repo -R --account --hostname --json $preview" ;;
+                delete) _shm_options+=" --cleanup-tag --repo -R --account --hostname --yes --confirm --json $preview" ;;
+            esac ;;
+        github-workflow)
+            _shm_subcommands='list run'
+            case "$_shm_operation" in
+                list) _shm_options+=' --all --repo -R --account --hostname --json' ;;
+                run) _shm_options+=" --ref --field -f --repo -R --account --hostname --json $preview" ;;
+            esac ;;
+        github-run)
+            _shm_subcommands='list view rerun'
+            case "$_shm_operation" in
+                list) _shm_options+=' --workflow --branch --status --event --limit --repo -R --account --hostname --json' ;;
+                view) _shm_options+=' --repo -R --account --hostname --json' ;;
+                rerun) _shm_options+=" --failed-only --debug --repo -R --account --hostname --json $preview" ;;
+            esac ;;
         node-version)
             _shm_subcommands='list current available install uninstall use'
             [[ "$_shm_operation" != use ]] || _shm_options+=' --latest' ;;
@@ -291,6 +355,15 @@ _shm_completion_value() {
             _shm_value=text ;;
         tmux-restore-copilot:--mode) _shm_value='enum:start-copilot copilot' ;;
         tmux-restore-copilot:--shell) _shm_value=executable ;;
+        github-repo:--visibility) _shm_value='enum:public private internal' ;;
+        github-issue:--state|github-milestone:--state) _shm_value='enum:open closed all' ;;
+        github-issue:--reason) _shm_value='enum:completed' ;;
+        github-pr:--state) _shm_value='enum:open closed merged all' ;;
+        github-pr:--method) _shm_value='enum:merge squash rebase' ;;
+        github-run:--status) _shm_value='enum:queued completed in_progress requested waiting pending action_required cancelled failure neutral skipped stale startup_failure success timed_out' ;;
+        github-release:--asset) _shm_value='file' ;;
+        github-*:--repo|github-*:-R|github-*:--account|github-*:--hostname|github-*:--owner|github-*:--limit|github-*:--label|github-*:--assignee|github-*:--author|github-*:--milestone|github-*:--search|github-*:--title|github-*:--body|github-*:--add-label|github-*:--remove-label|github-*:--add-assignee|github-*:--remove-assignee|github-*:--comment|github-*:--description|github-*:--color|github-*:--base|github-*:--head|github-*:--reviewer|github-*:--add-reviewer|github-*:--remove-reviewer|github-*:--subject|github-*:--target|github-*:--notes|github-*:--ref|github-*:--field|github-*:-f|github-*:--workflow|github-*:--branch|github-*:--event)
+            _shm_value=text ;;
         package-update:--provider|package-update:--exclude-provider) _shm_value='enum:npm pip dotnet uv vscode psresource copilot rustup cargo apt' ;;
         package-update:--options) _shm_value=text ;;
         pip-package:--state) _shm_value='enum:any outdated uptodate' ;;
@@ -309,6 +382,7 @@ _shm_completion_value() {
 _shm_completion_equals_allowed() {
     case "$_shm_cmd:$1" in
         dev-tunnel:*) _shm_completion_value "$1"; [[ -n "$_shm_value" ]]; return $? ;;
+        github-*:--*) _shm_completion_value "$1"; [[ -n "$_shm_value" ]]; return $? ;;
         tmux-resurrect-copilot-save:--delay|tmux-resurrect-copilot-save:--stagger|tmux-restore-copilot:--session-id|tmux-restore-copilot:--mode|tmux-restore-copilot:--delay|tmux-restore-copilot:--shell) return 0 ;;
         start-copilot:--model|copilot-launch-plan:--model|start-copilot:--change-dir|copilot-launch-plan:--change-dir|start-copilot:--prompt|copilot-launch-plan:--prompt|start-copilot:--interactive|copilot-launch-plan:--interactive|start-copilot:--auto-tier|copilot-launch-plan:--auto-tier|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--mouse|copilot-launch-plan:--mouse|start-copilot:--sync-session|copilot-launch-plan:--sync-session|start-copilot:--decision|copilot-launch-plan:--decision|start-copilot:--choice|copilot-launch-plan:--choice|start-copilot:--extension-preload|copilot-launch-plan:--extension-preload|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--prefer-version|copilot-launch-plan:--prefer-version|copilot-mcp:--tools|git-worktree-remove:--delete-branch) return 0 ;;
     esac
@@ -318,6 +392,7 @@ _shm_completion_equals_allowed() {
 _shm_completion_repeatable() {
     case "$_shm_cmd:$1" in
         dev-tunnel:--labels|dev-tunnel:--all-labels|dev-tunnel:--add-labels|dev-tunnel:--remove-labels|dev-tunnel:--scopes|dev-tunnel:--port-number) return 0 ;;
+        github-*:--label|github-*:--assignee|github-*:--reviewer|github-*:--add-label|github-*:--remove-label|github-*:--add-assignee|github-*:--remove-assignee|github-*:--add-reviewer|github-*:--remove-reviewer|github-release:--asset|github-workflow:--field|github-workflow:-f) return 0 ;;
         package-update:--provider|package-update:--exclude-provider|git-worktree-update:--github-account|git-worktree-update-all:--github-account|git-worktree-update-all:--organization|git-worktree-update-all:--name|git-worktree-update-all:--exclude|git-sync:--github-account|copilot-mcp:--arg|copilot-mcp:--env|copilot-mcp:--header|start-copilot:--mcp-github-auth|copilot-launch-plan:--mcp-github-auth|start-copilot:--additional-mcp-config|copilot-launch-plan:--additional-mcp-config|start-copilot:--dynamic-retrieval|copilot-launch-plan:--dynamic-retrieval|start-copilot:--choice|copilot-launch-plan:--choice|start-copilot:--extension-preload|copilot-launch-plan:--extension-preload|start-copilot:--enable-mcp-server|copilot-launch-plan:--enable-mcp-server|start-copilot:--disable-mcp-server|copilot-launch-plan:--disable-mcp-server|start-copilot:--add-dir|copilot-launch-plan:--add-dir) return 0 ;;
     esac
     return 1

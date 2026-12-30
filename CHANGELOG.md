@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added resource-grouped GitHub CLI (`gh`) workflow wrappers
+  (`github-account`, `github-repo`, `github-issue`, `github-label`,
+  `github-milestone`, `github-pr`, `github-release`, `github-workflow`,
+  `github-run`, backed by `lib/github/*.sh`), ported from `Shmuelie.GitHub`
+  (upstream `shmuelie/powershell-modules#554`), with strict argument validation,
+  stderr token redaction, process-scoped ephemeral `GH_TOKEN` multi-account
+  selection, high-impact confirmation gates, Bash/zsh completions, and opt-in
+  `install.sh --install-deps --deps all` `gh` package mappings.
 - Added `.github/workflows/cleanup-pr-caches.yml` to automatically delete
   GitHub Actions caches scoped to closed pull request refs.
 - Added `tmux-resurrect-copilot-save` and `tmux-restore-copilot`

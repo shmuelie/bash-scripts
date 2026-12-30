@@ -2,6 +2,8 @@
   href: index.md
 - name: Git
   href: git.md
+- name: GitHub CLI
+  href: github.md
 - name: Copilot CLI
   href: copilot.md
 - name: Dev Tunnels

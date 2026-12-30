@@ -89,6 +89,7 @@ commands, scope rules, and intentional dynamic-discovery limitations.
 | Area | Status | Focus |
 |---|---|---|
 | [Git](docs/commands/git.md) | Ported | Branches, tags, stashes, literal restoration, worktrees, bulk updates, repo layout, status, multi-account sync, completion |
+| [GitHub CLI](docs/commands/github.md) | Ported | Process-scoped multi-account `gh` wrappers for accounts, repos, issues, labels, milestones, PRs, releases, and Actions |
 | [Copilot](docs/commands/copilot.md) | Ported | Copilot CLI launcher, filtered sessions, selector callbacks, lossless merges, plugins, marketplaces, MCP |
 | [Dev tunnels](docs/commands/devtunnel.md) | Ported | Accounts, tunnel/port/access management, foreground hosting/connections, tokens and diagnostics |
 | [Node](docs/commands/node.md) | Ported | Node/nvm versions, npm packages, Azure DevOps npm credentials |

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# github-release — list, view, create, and delete GitHub releases via gh.
+# Ported from Shmuelie.GitHub (Get/New/Remove-GitHubRelease).
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/github/github-common.sh"
+source "$_SHM_ROOT/lib/github/github-releases-actions.sh"
+
+github_release_main "$@"
