@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stderr token redaction, process-scoped ephemeral `GH_TOKEN` multi-account
   selection, high-impact confirmation gates, Bash/zsh completions, and opt-in
   `install.sh --install-deps --deps all` `gh` package mappings.
+- Added `compare-package-version` (`lib/utils/package-version.sh`), ported from
+  `Shmuelie.Utilities` `Compare-PackageVersion`, to compare arbitrary-length
+  dot-separated non-negative ASCII integer package versions with zero
+  right-padding and fail-closed validation.
 - Added `.github/workflows/cleanup-pr-caches.yml` to automatically delete
   GitHub Actions caches scoped to closed pull request refs.
 - Added `tmux-resurrect-copilot-save` and `tmux-restore-copilot`
@@ -23,6 +27,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and flags per tmux pane during `tmux-resurrect` saves, stagger pane restores,
   clean stale dead-PID session locks, guard against live locks, and fall back
   cleanly to an interactive shell if a session is missing.
+
+### Fixed
+
+- `tmux-resurrect-copilot-save` and `tmux-restore-copilot` now recognize both
+  `inuse.<pid>.lock` and `inuse.<pid>.hold` session marker files so `.hold`-only
+  live sessions are captured, protected by the live-lock guard, and cleaned when
+  stale.
 
 ## [0.7.0] - 2026-12-26
 

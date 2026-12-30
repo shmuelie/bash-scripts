@@ -5,7 +5,8 @@
 
 _shm_completion_commands() {
     printf '%s\n' \
-        ado-npm-token copilot-config copilot-instruction copilot-launch-plan \
+        ado-npm-token compare-package-version copilot-config copilot-instruction \
+        copilot-launch-plan \
         copilot-lsp copilot-marketplace copilot-mcp copilot-plugin \
         copilot-session copilot-session-maintenance copilot-skill dev-setup dev-tunnel \
         dotnet-sdk-install dotnet-tool format-duration git-branch-list \
@@ -275,6 +276,7 @@ _shm_completion_contract() {
             esac ;;
         installed-apps) _shm_options+=' --source --json' ;;
         ado-npm-token) _shm_options+=' --feed --name --force' ;;
+        compare-package-version) ;;
         format-duration) _shm_options+=' --milliseconds' ;;
         service-process) _shm_options+=' --json --pid-only' ;;
         terminal-config) _shm_options+=' --json' ;;

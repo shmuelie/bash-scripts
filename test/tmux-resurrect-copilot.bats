@@ -290,3 +290,85 @@ EOF
     [[ "$rewritten" == *"--session-id $new_sid --mode start-copilot -- --add-dir /tmp/my\\ dir --model fast" ]]
     [[ "$rewritten" != *"$old_sid"* ]]
 }
+
+@test "tmux-resurrect-copilot-save captures inuse.<pid>.hold-only sessions and deduplicates mixed lock/hold by mtime" {
+    local hold_only="dddddddd-dddd-dddd-dddd-dddddddddddd"
+    local older_lock="eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+    local newer_hold="ffffffff-ffff-ffff-ffff-ffffffffffff"
+    mkdir -p \
+        "$COPILOT_HOME/session-state/$hold_only" \
+        "$COPILOT_HOME/session-state/$older_lock" \
+        "$COPILOT_HOME/session-state/$newer_hold"
+
+    # Pane 0: only has inuse.<pid>.hold (no .lock)
+    touch "$COPILOT_HOME/session-state/$hold_only/inuse.8103.lock.ignore"
+    touch "$COPILOT_HOME/session-state/$hold_only/inuse.8103.hold"
+    make_fake_proc 8101 1 bash /bin/bash
+    make_fake_proc 8102 8101 start-copilot bash /usr/local/bin/start-copilot --no-resume --model claude-sonnet-5
+    make_fake_proc 8103 8102 copilot /usr/local/bin/copilot
+
+    # Pane 1: has both an older .lock and a newer .hold for the same live PID
+    touch -d '2026-01-01 00:00:00' "$COPILOT_HOME/session-state/$older_lock/inuse.8202.lock"
+    touch -d '2026-01-02 00:00:00' "$COPILOT_HOME/session-state/$newer_hold/inuse.8202.hold"
+    make_fake_proc 8201 1 bash /bin/bash
+    make_fake_proc 8202 8201 copilot /usr/local/bin/copilot --agent reviewer
+
+    make_fake_tmux "$(printf 'work\t0\t0\t8101\nwork\t0\t1\t8201')"
+
+    local snapshot="$WORK/resurrect/hold.txt"
+    {
+        printf 'pane\twork\t0\t1\t:*\t0\t\t:/tmp/repo\t1\tcopilot\t:start-copilot --no-resume\n'
+        printf 'pane\twork\t0\t1\t:*\t1\t\t:/tmp/repo\t0\tcopilot\t:copilot\n'
+    } > "$snapshot"
+
+    run tmux-resurrect-copilot-save "$snapshot"
+    [ "$status" -eq 0 ]
+
+    local line0 line1
+    line0="$(sed -n '1p' "$snapshot")"
+    line1="$(sed -n '2p' "$snapshot")"
+    [[ "$line0" == *"--session-id $hold_only --mode start-copilot -- --model claude-sonnet-5" ]]
+    [[ "$line1" == *"--session-id $newer_hold --mode copilot --delay 2 -- --agent reviewer" ]]
+}
+
+@test "tmux-restore-copilot guards live inuse.<pid>.hold and cleans stale .hold files" {
+    local live_sid="12121212-1212-1212-1212-121212121212"
+    local stale_sid="34343434-3434-3434-3434-343434343434"
+    mkdir -p "$COPILOT_HOME/session-state/$live_sid" "$COPILOT_HOME/session-state/$stale_sid"
+
+    # Live .hold guard
+    touch "$COPILOT_HOME/session-state/$live_sid/inuse.8301.hold"
+    make_fake_proc 8301 1 copilot /usr/local/bin/copilot --resume "$live_sid"
+
+    cat > "$WORK/bin/fake-shell" <<'EOF'
+#!/usr/bin/env bash
+printf 'HOLD_LIVE_FALLBACK\n'
+EOF
+    chmod +x "$WORK/bin/fake-shell"
+
+    cat > "$WORK/bin/start-copilot" <<'EOF'
+#!/usr/bin/env bash
+printf 'EXEC_START_COPILOT:%s\n' "$*"
+EOF
+    chmod +x "$WORK/bin/start-copilot"
+
+    run tmux-restore-copilot --session-id "$live_sid" --mode start-copilot --shell "$WORK/bin/fake-shell"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"already held by live copilot process 8301"* ]]
+    [[ "$output" == *"HOLD_LIVE_FALLBACK"* ]]
+    [[ "$output" != *"EXEC_START_COPILOT"* ]]
+    [ -e "$COPILOT_HOME/session-state/$live_sid/inuse.8301.hold" ]
+
+    # Stale dead-PID .hold + reused non-copilot .hold + stale .lock all cleaned
+    touch "$COPILOT_HOME/session-state/$stale_sid/inuse.98881.hold"
+    touch "$COPILOT_HOME/session-state/$stale_sid/inuse.98882.hold"
+    touch "$COPILOT_HOME/session-state/$stale_sid/inuse.98883.lock"
+    make_fake_proc 98882 1 sleep /bin/sleep 60
+
+    run tmux-restore-copilot --session-id "$stale_sid" --mode start-copilot
+    [ "$status" -eq 0 ]
+    [ ! -e "$COPILOT_HOME/session-state/$stale_sid/inuse.98881.hold" ]
+    [ ! -e "$COPILOT_HOME/session-state/$stale_sid/inuse.98882.hold" ]
+    [ ! -e "$COPILOT_HOME/session-state/$stale_sid/inuse.98883.lock" ]
+    [ "$output" = "EXEC_START_COPILOT:--resume-session $stale_sid" ]
+}
