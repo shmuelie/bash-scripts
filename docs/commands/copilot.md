@@ -453,7 +453,7 @@ set -g @resurrect-hook-post-save-layout 'tmux-resurrect-copilot-save'
 ```
 
 - **`tmux-resurrect-copilot-save`** inspects active
-  `${COPILOT_HOME:-$HOME/.copilot}/session-state/*/inuse.<pid>.lock` files,
+  `${COPILOT_HOME:-$HOME/.copilot}/session-state/*/inuse.<pid>.{lock,hold}` files,
   traces each live `copilot` process up to its tmux `pane_pid`, distinguishes
   `start-copilot` vs raw `copilot`, preserves user flags (such as `--model`,
   `--agent`, `--mode`, `--remote`, `--no-allow-all`), strips conflicting or
@@ -464,7 +464,8 @@ set -g @resurrect-hook-post-save-layout 'tmux-resurrect-copilot-save'
   captured, startup is staggered by `--delay`/`--stagger` (default `2` seconds
   per additional pane; pass `0` or set `SHM_TMUX_RESURRECT_COPILOT_DELAY=0` to
   disable).
-- **`tmux-restore-copilot`** removes stale dead-PID `inuse.<pid>.lock` files
+- **`tmux-restore-copilot`** removes stale dead-PID `inuse.<pid>.lock` and
+  `inuse.<pid>.hold` files
   (only when `/proc/<pid>` is missing or not a `copilot` process), aborts
   cleanly to the interactive shell if a live `copilot` process already holds
   the session or if the session directory no longer exists, waits for any

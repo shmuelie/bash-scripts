@@ -16,6 +16,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   clean stale dead-PID session locks, guard against live locks, and fall back
   cleanly to an interactive shell if a session is missing.
 
+### Fixed
+
+- `tmux-resurrect-copilot-save` and `tmux-restore-copilot` now recognize both
+  `inuse.<pid>.lock` and `inuse.<pid>.hold` session marker files so `.hold`-only
+  live sessions are captured, protected by the live-lock guard, and cleaned when
+  stale.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
