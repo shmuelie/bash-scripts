@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# github-repo — list and inspect GitHub repositories via gh.
+# Ported from Shmuelie.GitHub (Get-GitHubRepository).
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/github/github-common.sh"
+source "$_SHM_ROOT/lib/github/github-accounts-repos.sh"
+
+github_repo_main "$@"

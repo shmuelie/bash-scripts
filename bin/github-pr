@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# github-pr — list, view, create, edit, inspect checks, merge, and close PRs via gh.
+# Ported from Shmuelie.GitHub (*-GitHubPullRequest*).
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/github/github-common.sh"
+source "$_SHM_ROOT/lib/github/github-prs.sh"
+
+github_pr_main "$@"

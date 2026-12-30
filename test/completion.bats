@@ -9,7 +9,7 @@ setup() {
     export REAL_GIT="$(command -v git)"
     export REAL_NODE="$(command -v node)"
     export PATH="$WORK/stubs:$PATH"
-    for native in copilot npm pip pip3 dotnet uv code perf curl fzf node az systemctl; do
+    for native in copilot gh npm pip pip3 dotnet uv code perf curl fzf node az systemctl; do
         cat > "$WORK/stubs/$native" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$0 $*" >> "$WORK/native.log"
@@ -183,6 +183,10 @@ EOF
         [ "$output" = $'user\nfeature\nrelease' ]
         complete_for "$shell" tmux-restore-copilot --mode ''
         [ "$output" = $'start-copilot\ncopilot' ]
+        complete_for "$shell" github-pr merge --method ''
+        [ "$output" = $'merge\nsquash\nrebase' ]
+        complete_for "$shell" github-repo list --visibility ''
+        [ "$output" = $'public\nprivate\ninternal' ]
     done
     no_native_calls
 }

@@ -111,6 +111,7 @@ EOF
     run "$REPO_ROOT/install.sh" --install-deps --deps all --prefix "$PREFIX" --rc "$RC" --no-completions
     [ "$status" -eq 0 ]
     grep -q 'shellcheck' "$CALL_LOG"
+    grep -qE '(^| )gh( |$)' "$CALL_LOG"
     grep -q 'bats' "$CALL_LOG"
     grep -q 'nodejs' "$CALL_LOG"
     grep -qE '(^| )python3( |$)' "$CALL_LOG"

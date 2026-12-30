@@ -10,6 +10,7 @@ Reference documentation for every command family shipped in `bin/`. All commands
 | Area | Focus |
 | --- | --- |
 | [Git](git.md) | Branches, tags, stashes, literal restoration, worktrees, bulk updates, repository layout, status segments, and multi-account sync |
+| [GitHub CLI](github.md) | Process-scoped multi-account `gh` wrappers for accounts, repositories, issues, labels, milestones, pull requests, releases, and Actions workflows/runs |
 | [Copilot CLI](copilot.md) | `start-copilot` launcher, launch plans, filtered sessions, selector callbacks, lossless merges/repairs, plugins, marketplaces, MCP, config, and skills |
 | [Dev Tunnels](devtunnel.md) | Accounts, tunnel/port/access management, foreground hosting/connections, tokens, and diagnostics |
 | [Node.js](node.md) | `nvm.sh` Node versions and aliases, global npm packages, and Azure DevOps npm credentials |

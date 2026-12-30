@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# github-run — list, view, and rerun GitHub Actions workflow runs via gh.
+# Ported from Shmuelie.GitHub (Get-GitHubWorkflowRun, Restart-GitHubWorkflowRun).
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/github/github-common.sh"
+source "$_SHM_ROOT/lib/github/github-releases-actions.sh"
+
+github_run_main "$@"
