@@ -17,7 +17,7 @@ from `lib/utils/shell-integration.sh`.
 
 | Area | Command |
 |---|---|
-| Core | `is-elevated`, `is-ssh-session`, `in-location`, `repair-global-json`, `reset-terminal`, `format-duration` |
+| Core | `is-elevated`, `is-ssh-session`, `in-location`, `repair-global-json`, `reset-terminal`, `format-duration`, `compare-package-version` |
 | Shell integration (sourced) | `shm_global_constant`, `shm_path_constant`, `shm_prepend_path`, `shm_session_title`, `shm_source_safe` |
 | .NET tools | `dotnet-tool list/install/update/uninstall` |
 | .NET SDK | [`dotnet-sdk-install`](dotnet-sdk.md), sourceable `shm_install_dotnet_sdk` |
@@ -45,6 +45,10 @@ from `lib/utils/shell-integration.sh`.
   wrappers with `--json` output and `--dry-run` previews.
 - `format-duration` — compact elapsed-time formatting from seconds or
   milliseconds (`H:MM:SS.mmm`, `M:SS.mmm`, or `<seconds> seconds`).
+- `compare-package-version` — compares dot-separated non-negative ASCII integer
+  version strings of arbitrary segment length (1, 2, 3, 4, 5+ segments) with
+  zero right-padding, printing `-1`, `0`, or `1` and failing closed on empty or
+  non-numeric segments (`Compare-PackageVersion`).
 - `pip-package` and `uv-package` extract a complete JSON payload even when the
   underlying tool prints warning lines around it, and fail clearly if none is
   present.
@@ -87,6 +91,7 @@ service-process cron --pid-only | xargs -r kill
 installed-apps --source snap
 reset-terminal
 format-duration --milliseconds 61005
+compare-package-version 2.56.1.0.10 2.56.1.0.2
 ```
 
 ## Requirements

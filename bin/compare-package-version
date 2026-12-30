@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# compare-package-version — compare two dot-separated numeric package version
+# strings of arbitrary segment length. Ported from Shmuelie.Utilities
+# Compare-PackageVersion.
+set -euo pipefail
+_SHM_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$_SHM_ROOT/lib/common.sh"
+source "$_SHM_ROOT/lib/utils/package-version.sh"
+
+usage() { cat <<'EOF'
+Usage: compare-package-version <reference-version> <difference-version>
+
+Compare two dot-separated non-negative ASCII integer package version strings of
+arbitrary segment length (1, 2, 3, 4, 5, or more segments). Shorter inputs are
+right-padded with zeros during comparison (for example, '2.56.1' equals
+'2.56.1.0.0').
+
+Prints:
+  -1   when reference-version < difference-version
+   0   when reference-version == difference-version
+   1   when reference-version > difference-version
+
+Fails closed on empty, whitespace, negative, or non-numeric segments.
+EOF
+}
+
+args=()
+saw_ddash=0
+while [[ $# -gt 0 ]]; do
+    if [[ "$saw_ddash" == "1" ]]; then
+        args+=("$1"); shift; continue
+    fi
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --) saw_ddash=1; shift ;;
+        -*) die "Unknown option: $1" ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+
+if [[ ${#args[@]} -ne 2 ]]; then
+    die 'compare-package-version requires exactly two version arguments.'
+fi
+
+package_version_compare "${args[0]}" "${args[1]}"

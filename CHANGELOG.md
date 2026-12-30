@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added `compare-package-version` (`lib/utils/package-version.sh`), ported from
+  `Shmuelie.Utilities` `Compare-PackageVersion`, to compare arbitrary-length
+  dot-separated non-negative ASCII integer package versions with zero
+  right-padding and fail-closed validation.
 - Added `.github/workflows/cleanup-pr-caches.yml` to automatically delete
   GitHub Actions caches scoped to closed pull request refs.
 - Added `tmux-resurrect-copilot-save` and `tmux-restore-copilot`
